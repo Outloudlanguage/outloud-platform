@@ -256,6 +256,10 @@ const AdminThemeStyles = () => (
         animation: none !important;
       }
     }
+
+    html, body {
+      overflow-x: clip !important;
+    }
   `}</style>
 );
 
@@ -4119,7 +4123,7 @@ const AdminHub = () => {
   return (
     <div
       id="admin-hub-root"
-      className="relative min-h-screen w-full font-montserrat text-[#1e2246] flex flex-col overflow-x-hidden pb-24 lg:pb-10"
+      className="relative min-h-screen w-full font-montserrat text-[#1e2246] flex flex-col overflow-x-clip pb-24 lg:pb-10"
     >
       <AdminThemeStyles />
       <AdminBackdrop />
@@ -4527,7 +4531,7 @@ const AdminHub = () => {
 
             {/* STICKY FROSTED STUDIO TOOLBAR */}
             {!isPreviewMode && (
-              <div className="sticky top-[72px] z-[120] ola-adm-card-pearl rounded-[1.75rem] px-3.5 sm:px-5 py-2.5 flex items-center gap-3 shadow-md">
+              <div className="sticky top-[76px] z-[120] ola-adm-card-pearl rounded-[1.75rem] px-3.5 sm:px-5 py-2.5 flex items-center gap-3 shadow-md">
                 <div className="hidden lg:flex items-center gap-2 shrink-0 pr-3 border-r border-[#626a9f]/20">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#ffc749] border border-[#1e2246]" />
                   <span className="text-[11px] font-extrabold text-[#1e2246] tracking-widest uppercase">
@@ -4665,7 +4669,7 @@ const AdminHub = () => {
 
               {/* DESKTOP LEFT CURRICULUM SELECTOR RAIL */}
               {!isPreviewMode && !isMobile && (
-                <aside className="ola-adm-card-pearl w-56 shrink-0 rounded-[2rem] p-4 flex flex-col gap-3 sticky top-[148px] z-[60]">
+                <aside className="ola-adm-card-pearl w-56 shrink-0 rounded-[2rem] p-4 flex flex-col gap-3 sticky top-[156px] z-[60]">
                   <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#626a9f] px-1">
                     Curriculum Target
                   </span>
@@ -5958,7 +5962,7 @@ const AdminHub = () => {
         initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
         studioType={contentType}
         onSave={(d) => handleSaveModal('vocab_cards', d)}
-        onCancel={() => {
+        onClose={() => {
           setActiveModal(null);
           setEditingElementId(null);
         }}
