@@ -18,6 +18,7 @@ import NavButtonModal from './components/AdminHub/Modals/NavButtonModal';
 import VocabCardsModal from './components/AdminHub/Modals/VocabCardsModal';
 import AdminDropdown from './components/ui/AdminDropdown';
 import StudentManagerModal from './components/AdminHub/Tabs/StudentManagerModal';
+import PdfSlideReader from './components/PdfSlideReader';
 import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import StatisticsHub from './components/StatisticsHub';
@@ -4417,48 +4418,57 @@ const AdminHub = () => {
               {/* WYSIWYG MULTI-SCREEN CANVAS / PDF INTEGRATOR */}
               <div className="flex-1 flex flex-col items-center min-w-0">
                 {['Manuals', 'Cue Cards'].includes(contentType) ? (
-                  <div className="w-full flex flex-col items-center justify-center py-4">
-                    <div className="ola-adm-card-pearl w-full max-w-4xl rounded-[2.25rem] p-6 sm:p-9 flex flex-col items-center relative">
-                      <span className="bg-[#ffc749] text-[#1e2246] border-2 border-[#1e2246] shadow-[0_3px_0_#1e2246] px-6 py-2 rounded-full font-extrabold tracking-widest uppercase text-xs mb-4">
-                        {contentType} PDF Integrator
-                      </span>
-                      <p className="text-[#4c5384] font-medium text-xs sm:text-sm text-center mb-6 max-w-xl leading-relaxed">
-                        Paste the hosted PDF URL below. Instructors will view this document in a dedicated fullscreen reader during live sessions.
-                      </p>
+                  <div className="w-full flex flex-col items-center justify-center py-2">
+                    <div
+                      className={`w-full flex flex-col items-center gap-4 ${
+                        isPreviewMode ? 'max-w-5xl' : 'ola-adm-card-pearl max-w-5xl rounded-[2.25rem] p-4 sm:p-6'
+                      }`}
+                    >
+                      {!isPreviewMode && (
+                        <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                          <span className="bg-[#ffc749] text-[#1e2246] border-2 border-[#1e2246] shadow-[0_2px_0_#1e2246] px-4 py-2.5 rounded-full font-extrabold tracking-widest uppercase text-[10.5px] shrink-0 text-center">
+                            {contentType} Deck
+                          </span>
 
-                      <div className="w-full relative mb-6">
-                        <input
-                          type="text"
-                          placeholder="https://.../your-file.pdf"
-                          value={pdfUrl}
-                          onChange={(e) => setPdfUrl(e.target.value)}
-                          className="w-full bg-white border-2 border-[#dfe2f2] focus:border-[#454d82] rounded-2xl pl-5 pr-12 py-4 text-[#1e2246] outline-none shadow-sm font-semibold text-sm sm:text-base"
-                        />
-                        {pdfUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setPdfUrl('')}
-                            className="absolute right-3.5 top-1/2 -translate-y-1/2 w-8 h-8 bg-[#ee665b]/15 text-[#c93f34] hover:bg-[#ee665b] hover:text-white rounded-full flex items-center justify-center font-bold cursor-pointer"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
+                          <div className="flex-1 relative">
+                            <input
+                              type="text"
+                              placeholder="Paste Cloudflare R2 PDF URL (https://...r2.dev/file.pdf)"
+                              value={pdfUrl}
+                              onChange={(e) => setPdfUrl(e.target.value)}
+                              className="w-full bg-white border-2 border-[#dfe2f2] focus:border-[#1e2246] rounded-full pl-4 pr-10 py-2.5 text-[#1e2246] outline-none shadow-sm font-semibold text-xs sm:text-sm"
+                            />
+                            {pdfUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setPdfUrl('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 bg-[#ee665b]/15 text-[#c93f34] hover:bg-[#ee665b] hover:text-white rounded-full flex items-center justify-center font-bold text-xs cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       {pdfUrl ? (
-                        <div className="w-full aspect-[1/1.35] md:aspect-[16/10] bg-white border-2 border-[#1e2246]/15 rounded-2xl overflow-hidden shadow-md">
-                          <iframe
-                            src={pdfUrl.includes('google.com') ? pdfUrl.replace('/view', '/preview') : `${pdfUrl}#toolbar=0`}
-                            className="w-full h-full border-none bg-white"
-                            title="PDF Preview"
-                          />
-                        </div>
+                        <PdfSlideReader
+                          url={pdfUrl}
+                          badge={selectedLevel ? `${selectedLevel.split(':')[0]} • ${selectedUnit || 'Unit'}` : contentType}
+                          title={contentType}
+                          heightClass={isPreviewMode ? 'h-[86vh]' : 'h-[72vh] min-h-[480px] max-h-[820px]'}
+                        />
                       ) : (
-                        <div className="w-full aspect-[16/9] bg-[#f4f6fc] border-2 border-dashed border-[#626a9f]/35 rounded-2xl flex flex-col items-center justify-center text-[#626a9f]">
-                          <svg className="w-12 h-12 mb-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        <div className="w-full aspect-[16/9] max-h-[420px] bg-[#f4f6fc] border-2 border-dashed border-[#626a9f]/35 rounded-3xl flex flex-col items-center justify-center text-[#626a9f] p-6 text-center">
+                          <svg className="w-11 h-11 mb-2.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.707.293V19a2 2 0 01-2 2z" />
                           </svg>
-                          <span className="font-bold uppercase tracking-widest text-xs">No PDF Loaded</span>
+                          <span className="font-extrabold uppercase tracking-widest text-xs text-[#1e2246]">
+                            No {contentType} PDF Loaded
+                          </span>
+                          <span className="text-[11px] font-medium text-[#4c5384] mt-1">
+                            Paste an R2 PDF link above to preview it as an isolated single-page deck.
+                          </span>
                         </div>
                       )}
                     </div>

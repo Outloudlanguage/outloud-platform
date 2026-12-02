@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from './SupabaseClient';
 import CommsHub from './components/CommsHub/CommsHub';
+import PdfSlideReader from './components/PdfSlideReader';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 
@@ -709,16 +710,38 @@ const TeacherRosterModal = ({ isOpen, onClose, teacherId }) => {
 };
 
 // ==========================================
-// 5. TEACHER PDF VIEWER (Glass Shielded — Light Glass)
+// 5. TEACHER PDF DECK READER (Isolated Single-Page Slide View)
 // ==========================================
+const getLevelForUnit = (u) => {
+  const n = Number(u) || 1;
+  if (n <= 12) return 'A1';
+  if (n <= 24) return 'A2';
+  if (n <= 36) return 'B1';
+  if (n <= 48) return 'B2';
+  if (n <= 70) return 'C1';
+  return 'C2';
+};
+
 const TeacherPdfViewerModal = ({ isOpen, type, onClose, defaultUnit }) => {
-  const [selectedLevel, setSelectedLevel] = useState('A1');
+  const [activeType, setActiveType] = useState(type || 'Manuals');
+  const [selectedLevel, setSelectedLevel] = useState(() => getLevelForUnit(defaultUnit));
   const [selectedUnit, setSelectedUnit] = useState(defaultUnit || 1);
   const [pdfUrl, setPdfUrl] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Sync incoming type & unit whenever modal opens
   useEffect(() => {
     if (!isOpen) return;
+    const unitNum = Number(defaultUnit) || 1;
+    setActiveType(type || 'Manuals');
+    setSelectedLevel(getLevelForUnit(unitNum));
+    setSelectedUnit(unitNum);
+  }, [isOpen, type, defaultUnit]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
     const fetchPdf = async () => {
       setLoading(true);
       const { data } = await supabase
@@ -726,14 +749,20 @@ const TeacherPdfViewerModal = ({ isOpen, type, onClose, defaultUnit }) => {
         .select('blueprint_data')
         .ilike('level', `${selectedLevel}%`)
         .ilike('unit', `Unit ${selectedUnit}`)
-        .eq('content_type', type)
+        .eq('content_type', activeType)
         .maybeSingle();
 
-      setPdfUrl(data?.blueprint_data?.pdfUrl || '');
-      setLoading(false);
+      if (!cancelled) {
+        setPdfUrl(data?.blueprint_data?.pdfUrl || '');
+        setLoading(false);
+      }
     };
+
     fetchPdf();
-  }, [isOpen, selectedLevel, selectedUnit, type]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, selectedLevel, selectedUnit, activeType]);
 
   if (!isOpen) return null;
 
@@ -746,41 +775,53 @@ const TeacherPdfViewerModal = ({ isOpen, type, onClose, defaultUnit }) => {
 
   return (
     <div
-      className="fixed inset-0 z-[600] flex items-center justify-center p-3 sm:p-5 bg-[#1e2246]/65 backdrop-blur-xl font-montserrat"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="fixed inset-0 z-[600] flex items-center justify-center p-0 sm:p-4 bg-[#1e2246]/65 backdrop-blur-xl font-montserrat"
       onContextMenu={(e) => e.preventDefault()}
       style={{ WebkitTouchCallout: 'none' }}
     >
-      <div className="ola-th-card-pearl ola-th-modal-pop relative w-full max-w-5xl rounded-[2.25rem] flex flex-col h-[90vh] overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-[#626a9f]/15 flex flex-wrap justify-between items-center gap-3 bg-white/80 shrink-0">
-          <div className="flex items-center gap-4">
-            <div>
-              <span className="text-[9.5px] font-bold uppercase tracking-widest bg-[#1e2246] text-[#ffc749] px-2.5 py-0.5 rounded-full">
-                Proprietary OutLoud Material
-              </span>
-              <h2 className="text-lg sm:text-xl font-extrabold text-[#1e2246] uppercase tracking-tight mt-1">
-                {type}
-              </h2>
+      <div className="ola-th-card-pearl ola-th-modal-pop relative w-full max-w-5xl rounded-none sm:rounded-[2.25rem] flex flex-col h-[100dvh] sm:h-[92vh] overflow-hidden">
+        {/* Compact Top Bar: Deck Toggle + Level/Unit Selectors + Close */}
+        <div className="px-3.5 sm:px-5 py-3 border-b border-[#626a9f]/15 flex flex-wrap items-center justify-between gap-2.5 bg-white/85 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {/* Instant Switch between Teacher Manual & Student Cue Cards */}
+            <div className="flex bg-[#e8eaf7] p-1 rounded-full border border-white">
+              {['Manuals', 'Cue Cards'].map((tab) => (
+                <button
+                  type="button"
+                  key={tab}
+                  onClick={() => setActiveType(tab)}
+                  className={`px-3.5 py-1.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors ${
+                    activeType === tab
+                      ? 'bg-[#1e2246] text-[#ffc749] shadow-sm'
+                      : 'text-[#454d82] hover:text-[#1e2246]'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <select
                 value={selectedLevel}
                 onChange={(e) => {
                   setSelectedLevel(e.target.value);
                   setSelectedUnit(getUnitRange(e.target.value)[0]);
                 }}
-                className="bg-white border-2 border-[#dfe2f2] focus:border-[#454d82] text-[#1e2246] text-xs font-bold uppercase rounded-xl px-3 py-2 outline-none cursor-pointer"
+                className="bg-white border-2 border-[#dfe2f2] focus:border-[#1e2246] text-[#1e2246] text-xs font-extrabold uppercase rounded-full px-3 py-1.5 outline-none cursor-pointer"
               >
                 {levels.map((l) => (
                   <option key={l} value={l}>
-                    Level {l}
+                    {l}
                   </option>
                 ))}
               </select>
+
               <select
                 value={selectedUnit}
-                onChange={(e) => setSelectedUnit(e.target.value)}
-                className="bg-white border-2 border-[#dfe2f2] focus:border-[#454d82] text-[#1e2246] text-xs font-bold uppercase rounded-xl px-3 py-2 outline-none cursor-pointer"
+                onChange={(e) => setSelectedUnit(Number(e.target.value))}
+                className="bg-white border-2 border-[#dfe2f2] focus:border-[#1e2246] text-[#1e2246] text-xs font-extrabold uppercase rounded-full px-3 py-1.5 outline-none cursor-pointer"
               >
                 {getUnitRange(selectedLevel).map((u) => (
                   <option key={u} value={u}>
@@ -794,46 +835,47 @@ const TeacherPdfViewerModal = ({ isOpen, type, onClose, defaultUnit }) => {
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 bg-white hover:bg-[#ee665b] hover:text-white border-2 border-[#1e2246] text-[#1e2246] rounded-full font-bold flex items-center justify-center cursor-pointer transition-colors"
+            aria-label="Close material reader"
+            className="w-9 h-9 bg-white hover:bg-[#ee665b] hover:text-white border-2 border-[#1e2246] text-[#1e2246] rounded-full font-bold flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             ✕
           </button>
         </div>
 
-        <div className="flex-1 p-4 sm:p-5 flex flex-col items-center justify-center bg-[#f4f6fc] relative overflow-hidden">
+        {/* Isolated Single-Page Deck Body */}
+        <div className="flex-1 min-h-0 p-2.5 sm:p-4 flex flex-col gap-2.5 bg-[#f4f6fc] overflow-hidden">
           {CAPSTONE_UNITS.includes(Number(selectedUnit)) && (
-            <div className="w-full mb-3 bg-gradient-to-r from-[#fff9e8] to-[#ffe69e] text-[#1e2246] p-3.5 rounded-2xl border-2 border-[#1e2246] shadow-sm flex flex-col gap-0.5 shrink-0">
-              <h4 className="font-extrabold uppercase tracking-wider text-xs">
-                Capstone Unit Protocol (Unit {selectedUnit})
-              </h4>
-              <p className="text-[11px] font-semibold leading-snug text-[#3b4170]">
-                Focus on praising progress, reviewing key concepts, and reminding the student to contact Support to process their Level Renewal.
-              </p>
+            <div className="w-full bg-gradient-to-r from-[#fff9e8] to-[#ffe69e] text-[#1e2246] px-4 py-2.5 rounded-2xl border-2 border-[#1e2246] shadow-sm flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <span className="font-extrabold uppercase tracking-wider text-[11px]">
+                Capstone Unit {selectedUnit}:
+              </span>
+              <span className="text-[11px] font-semibold text-[#3b4170] flex-1 min-w-[200px]">
+                Praise progress, review key concepts, and remind the student to contact Support for Level Renewal.
+              </span>
             </div>
           )}
 
           {loading ? (
-            <div className="w-10 h-10 border-4 border-[#626a9f] border-t-[#ffc749] rounded-full animate-spin" />
-          ) : pdfUrl ? (
-            <div className="w-full flex-1 relative rounded-2xl overflow-hidden border-2 border-white bg-white shadow-md">
-              {/* THE GLASS SHIELD: Blocks clicks on the top toolbar where download/print buttons live */}
-              <div
-                className="absolute top-0 left-0 right-0 h-[60px] bg-transparent z-50 cursor-not-allowed"
-                title="Downloading disabled for proprietary materials"
-              />
-              <iframe
-                src={pdfUrl.includes('google.com') ? pdfUrl.replace('/view', '/preview') : `${pdfUrl}#toolbar=0`}
-                className="w-full h-full border-none pointer-events-auto"
-                title="Secure PDF Viewer"
-              />
+            <div className="flex-1 flex flex-col items-center justify-center gap-3">
+              <div className="w-9 h-9 border-4 border-[#626a9f] border-t-[#ffc749] rounded-full animate-spin" />
+              <span className="text-[10.5px] font-extrabold uppercase tracking-widest text-[#454d82]">
+                Loading {activeType}...
+              </span>
             </div>
+          ) : pdfUrl ? (
+            <PdfSlideReader
+              url={pdfUrl}
+              badge={`${selectedLevel} • Unit ${selectedUnit}`}
+              title={activeType}
+              heightClass="flex-1 min-h-0"
+            />
           ) : (
-            <div className="text-center text-[#626a9f] flex flex-col items-center">
+            <div className="flex-1 flex flex-col items-center justify-center text-center text-[#626a9f] p-6">
               <h3 className="font-extrabold uppercase tracking-widest text-sm text-[#1e2246]">
                 No Document Available
               </h3>
               <p className="text-xs font-medium mt-1">
-                There is no {type} uploaded for {selectedLevel} Unit {selectedUnit} yet.
+                There is no {activeType} uploaded for {selectedLevel} Unit {selectedUnit} yet.
               </p>
             </div>
           )}
@@ -1560,7 +1602,7 @@ const TeacherHub = ({ onReturnHome }) => {
     : announcements;
 
   return (
-    <div className="min-h-screen relative font-montserrat text-[#1e2246] pb-28 lg:pb-16 overflow-x-hidden">
+    <div className="min-h-screen relative font-montserrat text-[#1e2246] pb-28 lg:pb-16 overflow-x-clip">
       <TeacherThemeStyles />
       <TeacherBackdrop />
 
