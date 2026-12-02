@@ -841,7 +841,7 @@ export default function NursingModal({ isOpen, onClose, initialTab = 'SIGNOS' })
         </footer>
 
         {/* ==========================================
-            HOJA DE ESTILOS AISLADA + REGLAS DE IMPRESIÓN (PDF CLÍNICO)
+            HOJA DE ESTILOS AISLADA + REGLAS DE IMPRESIÓN (PDF CLÍNICO COMPLETO)
             ========================================== */}
         <style dangerouslySetInnerHTML={{ __html: `
           .domus-nur-overlay {
