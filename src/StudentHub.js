@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './SupabaseClient';
 import StudentPlayer from './StudentPlayer';
-import ForumBoard from './ForumBoard';
-import SeminarRoom from './SeminarRoom';
+import CommsHub from './components/CommsHub/CommsHub';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 
@@ -1681,9 +1680,7 @@ const StudentHub = ({ onReturnHome, preloadedStudent }) => {
   const [showActivationModal, setShowActivationModal] = useState(false);
   const [showCapstoneMomentum, setShowCapstoneMomentum] = useState(false);
 
-  const [showInfoBoardModal, setShowInfoBoardModal] = useState(false);
-  const [showCommunity, setShowCommunity] = useState(false);
-  const [showSeminarRoom, setShowSeminarRoom] = useState(false);
+  const [commsHubSection, setCommsHubSection] = useState(null); // null | 'notices' | 'chat' | 'forum'
 
   const [isMetricsModalOpen, setIsMetricsModalOpen] = useState(false);
   const [practiceContext, setPracticeContext] = useState(null);
@@ -1816,15 +1813,15 @@ const StudentHub = ({ onReturnHome, preloadedStudent }) => {
     }
 
     if (type === 'InfoBoard') {
-      setShowInfoBoardModal(true);
+      setCommsHubSection('notices');
       return;
     }
     if (type === 'Community_CHAT') {
-      setShowSeminarRoom(true);
+      setCommsHubSection('chat');
       return;
     }
     if (type === 'Community_BOARD') {
-      setShowCommunity(true);
+      setCommsHubSection('forum');
       return;
     }
     if (type === 'Calendar') {
@@ -2869,137 +2866,24 @@ const StudentHub = ({ onReturnHome, preloadedStudent }) => {
         onClose={() => setEvalSessionTarget(null)}
       />
 
-      {/* FULL-SCREEN INFO BOARD MODAL */}
-      {showInfoBoardModal && (
-        <div
-          onClick={(e) => e.target === e.currentTarget && setShowInfoBoardModal(false)}
-          className="fixed inset-0 z-[650] bg-[#1e2246]/55 backdrop-blur-xl flex items-center justify-center p-2 sm:p-6 md:p-10 font-montserrat"
-        >
-          <div className="ola-sh-card-pearl ola-modal-pop w-full h-full max-w-5xl rounded-[2.25rem] flex flex-col overflow-hidden">
-            <div className="h-16 md:h-20 border-b border-[#626a9f]/15 bg-white/75 px-6 md:px-8 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <span className="w-3 h-3 rounded-full bg-[#ffc749] border-2 border-[#1e2246]" />
-                <div>
-                  <h2 className="text-sm md:text-lg font-extrabold uppercase tracking-tight text-[#1e2246]">
-                    Cartelera Oficial OutLoud
-                  </h2>
-                  <p className="text-[10px] text-[#626a9f] font-bold uppercase tracking-widest">
-                    Actualizaciones y Comunicados
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowInfoBoardModal(false)}
-                className="w-9 h-9 rounded-full bg-white hover:bg-[#ffc749] border-2 border-[#1e2246] flex items-center justify-center text-[#1e2246] cursor-pointer transition-all active:scale-90"
-              >
-                <CloseSvg className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 md:px-8 border-b border-[#626a9f]/15 bg-white/45 shrink-0">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveCategory(null)}
-                  className={`px-3.5 py-2 rounded-full text-[10.5px] font-bold uppercase tracking-wider border cursor-pointer ${
-                    !activeCategory
-                      ? 'bg-[#1e2246] border-[#1e2246] text-[#ffc749]'
-                      : 'bg-white border-white text-[#454d82]'
-                  }`}
-                >
-                  Todos ({announcements.length})
-                </button>
-                {INFO_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setActiveCategory(activeCategory === cat ? null : cat)}
-                    className={`px-3.5 py-2 rounded-full text-[10.5px] font-bold uppercase tracking-wider border cursor-pointer ${
-                      activeCategory === cat
-                        ? 'bg-[#1e2246] border-[#1e2246] text-[#ffc749]'
-                        : 'bg-white border-white text-[#454d82]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 space-y-4">
-              {filteredAnnouncements.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-[#626a9f] font-bold uppercase tracking-widest text-xs py-16">
-                  No hay anuncios en esta categoría.
-                </div>
-              ) : (
-                filteredAnnouncements.map((ann) => (
-                  <div
-                    key={ann.id}
-                    className="bg-white border border-[#dfe2f2] rounded-2xl p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5 shadow-sm"
-                  >
-                    {ann.image_url && (
-                      <div className="w-full sm:w-40 h-44 sm:h-40 rounded-xl overflow-hidden shrink-0 border border-[#dfe2f2]">
-                        <img src={ann.image_url} alt="Cover" className="w-full h-full object-cover" />
-                      </div>
-                    )}
-                    <div className="flex flex-col w-full text-center sm:text-left">
-                      <div className="flex items-center justify-center sm:justify-between gap-2 mb-2">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-[#1e2246] bg-[#fff3d1] border border-[#ffc749] px-2.5 py-0.5 rounded-full">
-                          {ann.category || 'Aviso'}
-                        </span>
-                        {ann.created_at && (
-                          <span className="text-[10px] font-semibold text-[#626a9f]">
-                            {new Date(ann.created_at).toLocaleDateString()}
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="text-base lg:text-lg font-extrabold text-[#1e2246] mb-2">{ann.title}</h4>
-                      <p className="text-xs lg:text-sm text-[#3b4170] leading-relaxed font-normal whitespace-pre-wrap">
-                        {ann.content}
-                      </p>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showCommunity && (
-        <div className="fixed inset-0 z-[650] bg-[#1e2246]/55 backdrop-blur-xl flex items-center justify-center p-2 sm:p-6 md:p-10 font-montserrat">
-          <div className="w-full h-full max-w-7xl relative shadow-2xl rounded-[2.5rem]">
-            <ForumBoard
-              currentUser={{
-                id: studentData.id,
-                role: 'student',
-                level: studentData.level || 'A1',
-                first_name: studentData.first_name,
-                last_name: studentData.last_name,
-                avatar_url: studentData.avatar_url,
-              }}
-              onClose={() => setShowCommunity(false)}
-            />
-          </div>
-        </div>
-      )}
-
-      {showSeminarRoom && (
-        <div className="fixed inset-0 z-[650] bg-[#1e2246]/55 backdrop-blur-xl flex items-center justify-center p-2 sm:p-6 md:p-10 font-montserrat">
-          <div className="w-full h-full max-w-7xl relative shadow-2xl rounded-[2.5rem]">
-            <SeminarRoom
-              currentUser={{
-                id: studentData.id,
-                full_name: `${studentData.first_name} ${studentData.last_name}`,
-                avatar_url: studentData.avatar_url,
-                level: studentData.level,
-              }}
-              userRole="student"
-              onClose={() => setShowSeminarRoom(false)}
-            />
-          </div>
-        </div>
+      {/* UNIFIED OUTLOUD COMMS HUB (Notices, Live Chat & Forums) */}
+      {commsHubSection && (
+        <CommsHub
+          embedded={false}
+          initialSection={commsHubSection}
+          userRole="student"
+          currentUser={{
+            id: studentData.id,
+            role: 'student',
+            level: studentData.level || 'A1',
+            first_name: studentData.first_name,
+            last_name: studentData.last_name,
+            full_name: `${studentData.first_name || ''} ${studentData.last_name || ''}`.trim(),
+            avatar_url: studentData.avatar_url,
+          }}
+          onClose={() => setCommsHubSection(null)}
+          onToast={showToast}
+        />
       )}
 
 

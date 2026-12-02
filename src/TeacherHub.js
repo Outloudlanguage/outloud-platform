@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from './SupabaseClient';
-import ForumBoard from './ForumBoard';
-import SeminarRoom from './SeminarRoom';
+import CommsHub from './components/CommsHub/CommsHub';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 
@@ -1341,8 +1340,7 @@ const TeacherHub = ({ onReturnHome }) => {
   const [activeCategory, setActiveCategory] = useState(null);
   const [latestForumPost, setLatestForumPost] = useState(null);
 
-  const [showCommunity, setShowCommunity] = useState(false);
-  const [showSeminarRoom, setShowSeminarRoom] = useState(false);
+  const [commsHubSection, setCommsHubSection] = useState(null); // null | 'notices' | 'chat' | 'forum'
   const [pdfViewerConfig, setPdfViewerConfig] = useState({ isOpen: false, type: 'Manuals' });
   const [activeJitsiSession, setActiveJitsiSession] = useState(null);
 
@@ -1487,13 +1485,18 @@ const TeacherHub = ({ onReturnHome }) => {
       return;
     }
 
+    if (actionType === 'InfoBoard') {
+      setCommsHubSection('notices');
+      return;
+    }
+
     if (actionType === 'Community_CHAT') {
-      setShowSeminarRoom(true);
+      setCommsHubSection('chat');
       return;
     }
 
     if (actionType === 'Community_BOARD') {
-      setShowCommunity(true);
+      setCommsHubSection('forum');
       return;
     }
 
@@ -2121,7 +2124,7 @@ const TeacherHub = ({ onReturnHome }) => {
               {filteredAnnouncements.map((ann) => (
                 <div
                   key={ann.id}
-                  onClick={() => handleAction('Community_BOARD')}
+                  onClick={() => handleAction('InfoBoard')}
                   className="bg-white border border-[#dfe2f2] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start gap-4 shadow-sm hover:shadow-md transition-all cursor-pointer"
                 >
                   {ann.image_url && (
@@ -2232,40 +2235,23 @@ const TeacherHub = ({ onReturnHome }) => {
         <JitsiRoom session={activeJitsiSession} teacher={teacherData} onLeave={handleJitsiLeave} />
       )}
 
-      {showCommunity && (
-        <div className="fixed inset-0 z-[650] bg-[#1e2246]/55 backdrop-blur-xl flex items-center justify-center p-2 sm:p-6 md:p-10 font-montserrat">
-          <div className="w-full h-full max-w-7xl relative shadow-2xl rounded-[2.5rem]">
-            <ForumBoard
-              currentUser={{
-                id: teacherData.id,
-                role: 'teacher',
-                level: 'ALL',
-                first_name: teacherData.first_name,
-                last_name: teacherData.last_name,
-                avatar_url: teacherData.avatar_url,
-              }}
-              onClose={() => setShowCommunity(false)}
-            />
-          </div>
-        </div>
-      )}
-
-      {showSeminarRoom && (
-        <div className="fixed inset-0 z-[650] bg-[#1e2246]/55 backdrop-blur-xl flex items-center justify-center p-2 sm:p-6 md:p-10 font-montserrat">
-          <div className="w-full h-full max-w-7xl relative shadow-2xl rounded-[2.5rem]">
-            <SeminarRoom
-              currentUser={{
-                id: teacherData.id,
-                full_name: `${teacherData.first_name} ${teacherData.last_name}`,
-                avatar_url: teacherData.avatar_url,
-                level: 'ALL',
-              }}
-              userRole="teacher"
-              roomScope="dual"
-              onClose={() => setShowSeminarRoom(false)}
-            />
-          </div>
-        </div>
+      {/* UNIFIED OUTLOUD COMMS HUB (Staff Notices, Dual Chat & Forums) */}
+      {commsHubSection && (
+        <CommsHub
+          embedded={false}
+          initialSection={commsHubSection}
+          userRole="teacher"
+          currentUser={{
+            id: teacherData.id,
+            role: 'teacher',
+            level: 'ALL',
+            first_name: teacherData.first_name,
+            last_name: teacherData.last_name,
+            full_name: `${teacherData.first_name || ''} ${teacherData.last_name || ''}`.trim(),
+            avatar_url: teacherData.avatar_url,
+          }}
+          onClose={() => setCommsHubSection(null)}
+        />
       )}
 
       <EvaluationModal

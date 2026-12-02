@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './SupabaseClient';
 import StudentHub from './StudentHub';
-import SeminarRoom from './SeminarRoom';
-import ForumBoard from './ForumBoard';
+import CommsHub from './components/CommsHub/CommsHub';
 import AdminCalendar from './components/AdminHub/Tabs/AdminCalendar';
 import { LEVEL_OPTIONS, LESSON_TOOLS, WORKBOOK_TOOLS } from './constants/adminConfigs';
 import { generateCrosswordLayout } from './utils/crosswordGenerator';
@@ -38,6 +37,17 @@ const extractVideoUrl = (rawInput) => {
     if (match && match[1]) return match[1];
   }
   return rawInput;
+};
+
+// Ensures legacy dark-mode white inline text stays readable on light Studio cards
+const normalizeLightHtml = (html) => {
+  if (!html || typeof html !== 'string') return '';
+  return html
+    .replace(
+      /color\s*:\s*(#ffffff|#fff|white|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\)|rgba\(\s*255\s*,\s*255\s*,\s*255\s*,[^)]+\)|#e2e8f0|#f8fafc|#f1f5f9|#cbd5e1)/gi,
+      'color: #1e2246'
+    )
+    .replace(/color=["'](#ffffff|#fff|white|#e2e8f0|#f8fafc|#f1f5f9)["']/gi, 'color="#1e2246"');
 };
 
 // ==========================================
@@ -2277,85 +2287,7 @@ const AdminHub = () => {
     return false;
   });
 
-  // ==========================================
-  // COMMUNICATIONS MODULE STATES & LISTENERS
-  // ==========================================
-  const [activeCommsTab, setActiveCommsTab] = useState('General');
-  const [announcements, setAnnouncements] = useState([]);
-  const [isMobileCommsComposerOpen, setIsMobileCommsComposerOpen] = useState(false);
-  const [postContent, setPostContent] = useState('');
-  const [postCategory, setPostCategory] = useState('');
-  const [postImageUrl, setPostImageUrl] = useState('');
-  const [showImageInput, setShowImageInput] = useState(false);
-  const [isPublishing, setIsPublishing] = useState(false);
-
-  useEffect(() => {
-    if (activeModule !== 'COMMUNICATIONS') return;
-    if (['Chat', 'Forum'].includes(activeCommsTab)) return;
-
-    const fetchCommsData = async () => {
-      try {
-        const targetAudience =
-          activeCommsTab === 'Staff'
-            ? 'STAFF_ONLY'
-            : activeCommsTab === 'General'
-            ? 'EVERYONE_WITH_STAFF'
-            : `LEVEL_${activeCommsTab}`;
-        const { data } = await supabase
-          .from('announcements')
-          .select('*')
-          .eq('audience', targetAudience)
-          .order('created_at', { ascending: false });
-        setAnnouncements(data || []);
-      } catch (err) {
-        console.error('Fetch Error:', err);
-      }
-    };
-    fetchCommsData();
-  }, [activeModule, activeCommsTab]);
-
-  const handlePublishAnnouncement = async () => {
-    if (!postContent.trim() || !postCategory) return showToast('Contenido y categoría son obligatorios.', 'error');
-    setIsPublishing(true);
-    const targetAudience =
-      activeCommsTab === 'Staff'
-        ? 'STAFF_ONLY'
-        : activeCommsTab === 'General'
-        ? 'EVERYONE_WITH_STAFF'
-        : `LEVEL_${activeCommsTab}`;
-    try {
-      await supabase.from('announcements').insert({
-        title: postCategory.toUpperCase(),
-        content: postContent.trim(),
-        audience: targetAudience,
-        category: postCategory,
-        image_url: postImageUrl || null,
-      });
-      setPostContent('');
-      setPostCategory('');
-      setPostImageUrl('');
-      setShowImageInput(false);
-      const { data } = await supabase
-        .from('announcements')
-        .select('*')
-        .eq('audience', targetAudience)
-        .order('created_at', { ascending: false });
-      setAnnouncements(data || []);
-      showToast('Anuncio publicado en la Cartelera Oficial.', 'success');
-    } catch (error) {
-      console.error(error);
-      showToast('Error publicando anuncio.', 'error');
-    } finally {
-      setIsPublishing(false);
-    }
-  };
-
-  const handleDeleteAnnouncement = async (id) => {
-    if (!window.confirm('¿Eliminar este anuncio?')) return;
-    await supabase.from('announcements').delete().eq('id', id);
-    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
-    showToast('Anuncio eliminado.', 'info');
-  };
+  
 
   // ==========================================
   // PRESERVED CONTENT STUDIO STATE & LOGIC
@@ -3385,244 +3317,24 @@ const AdminHub = () => {
   };
 
   // =====================================================
-  // MODULE 2: COMMUNICATIONS (INFO BOARD, CHAT, FORUM)
+  // MODULE 2: UNIFIED COMMUNICATIONS HUB
   // =====================================================
   const renderCommunications = () => (
-    <div className="flex flex-col w-full max-w-7xl mx-auto relative z-10 pb-12 gap-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#626a9f] block mb-1">
-            OutLoud Broadcast &amp; Community
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-none">
-            <span className="text-[#1e2246]">Comunicaciones. </span>
-            <span className="text-[#626a9f]">
-              Cartelera y Salas<span className="text-[#ffc749]">.</span>
-            </span>
-          </h1>
-        </div>
-
-        {/* Floating Sub Navigation Pills (Edge-to-Edge Editorial Rail on Mobile) */}
-        <div className="-mx-4 px-4 py-1 sm:mx-0 sm:p-1.5 sm:bg-white/95 sm:border sm:border-white sm:rounded-full flex overflow-x-auto max-w-none sm:max-w-full gap-2 sm:gap-1 ola-no-scrollbar sm:shadow-[0_10px_26px_-10px_rgba(69,77,130,0.22)]">
-          {['General', 'Staff', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'Chat', 'Forum'].map((tab) => (
-            <button
-              type="button"
-              key={tab}
-              onClick={() => setActiveCommsTab(tab)}
-              className={`px-4 py-2 rounded-full font-extrabold text-[11px] uppercase tracking-wider whitespace-nowrap cursor-pointer transition-colors border-2 sm:border-0 ${
-                activeCommsTab === tab
-                  ? 'bg-[#1e2246] text-[#ffc749] border-[#1e2246] shadow-[0_3px_0_#ffc749] sm:shadow-sm'
-                  : 'bg-white sm:bg-transparent text-[#454d82] border-[#1e2246]/15 hover:text-[#1e2246] hover:bg-[#f2f4fc]'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* INFO BOARD VIEW */}
-      {!['Chat', 'Forum'].includes(activeCommsTab) && (
-        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 items-start relative">
-          {/* Composer Left */}
-          <div
-            className={`${isMobile && !isMobileCommsComposerOpen ? 'hidden' : 'flex'} ${
-              isMobile
-                ? 'fixed inset-0 z-[300] bg-[#1e2246]/60 backdrop-blur-xl p-4 items-center justify-center'
-                : 'lg:col-span-5 flex-col w-full'
-            }`}
-          >
-            <div className="ola-adm-card-pearl rounded-[2.25rem] p-6 w-full max-w-lg mx-auto">
-              <div className="flex justify-between items-center mb-4 border-b border-[#626a9f]/15 pb-3">
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#454d82] block">
-                    Canal: {activeCommsTab}
-                  </span>
-                  <h3 className="text-base font-extrabold text-[#1e2246]">Publicar Anuncio Oficial</h3>
-                </div>
-                {isMobile && (
-                  <button
-                    type="button"
-                    onClick={() => setIsMobileCommsComposerOpen(false)}
-                    className="w-8 h-8 bg-white border-2 border-[#1e2246] text-[#1e2246] rounded-full font-bold cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3.5 mb-4">
-                {!showImageInput ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowImageInput(true)}
-                    className="w-full sm:w-28 h-24 sm:h-28 bg-[#f4f6fc] border-2 border-dashed border-[#626a9f]/40 hover:border-[#454d82] rounded-2xl flex flex-col items-center justify-center text-[#454d82] hover:bg-white transition-colors shrink-0 cursor-pointer"
-                  >
-                    <span className="text-3xl font-light leading-none mb-1">+</span>
-                    <span className="text-[9.5px] font-bold uppercase tracking-wider text-center">Cover URL</span>
-                  </button>
-                ) : (
-                  <div className="w-full sm:w-28 h-24 sm:h-28 bg-white border-2 border-[#454d82] rounded-2xl flex flex-col items-center justify-center p-2 shrink-0 relative">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowImageInput(false);
-                        setPostImageUrl('');
-                      }}
-                      className="absolute -top-2 -right-2 w-6 h-6 bg-[#ee665b] text-white rounded-full text-[10px] font-bold cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                    <span className="text-[9px] font-bold uppercase text-[#454d82] mb-1">Image URL</span>
-                    <input
-                      type="text"
-                      value={postImageUrl}
-                      onChange={(e) => setPostImageUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="w-full bg-[#f6f7fc] rounded-lg p-1.5 text-xs text-[#1e2246] outline-none border border-[#dfe2f2]"
-                    />
-                  </div>
-                )}
-
-                <textarea
-                  value={postContent}
-                  onChange={(e) => setPostContent(e.target.value)}
-                  placeholder="Escribe el anuncio oficial aquí..."
-                  className="flex-1 bg-white border-2 border-white focus:border-[#454d82] rounded-2xl p-3.5 text-sm font-medium text-[#1e2246] resize-none outline-none placeholder-[#626a9f]/60 shadow-inner min-h-[120px]"
-                />
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <div className="flex-1">
-                  <AdminDropdown
-                    placeholder="CATEGORY"
-                    options={[
-                      'Website Functionality',
-                      'General Information',
-                      'Academy Rules',
-                      'Upcoming Events',
-                      'Promos & Discounts',
-                      'Financial Data',
-                    ]}
-                    value={postCategory}
-                    onChange={setPostCategory}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handlePublishAnnouncement();
-                    setIsMobileCommsComposerOpen(false);
-                  }}
-                  disabled={isPublishing}
-                  className="ola-adm-btn-yellow px-6 py-3 rounded-full font-bold text-xs uppercase tracking-widest disabled:opacity-50 cursor-pointer shrink-0"
-                >
-                  {isPublishing ? 'Publishing...' : 'Publish →'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Feed Right */}
-          <div className="lg:col-span-7 ola-adm-card-pearl rounded-[2rem] lg:rounded-[2.25rem] p-4 sm:p-6 flex flex-col w-full lg:min-h-[520px] lg:max-h-[72vh] relative">
-            <div className="flex-1 lg:overflow-y-auto custom-scrollbar flex flex-col gap-3.5 lg:pr-1 pb-4 lg:pb-2">
-              {announcements.length === 0 ? (
-                <div className="py-20 text-center text-[#626a9f] font-bold uppercase tracking-widest text-xs">
-                  No hay anuncios activos para este canal.
-                </div>
-              ) : (
-                announcements.map((ann) => (
-                  <div
-                    key={ann.id}
-                    className="bg-white border border-[#dfe2f2] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4 relative group shadow-sm hover:shadow-md transition-all"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteAnnouncement(ann.id)}
-                      className="absolute top-3.5 right-3.5 w-8 h-8 bg-[#ee665b]/15 hover:bg-[#ee665b] rounded-full flex items-center justify-center text-[#c93f34] hover:text-white transition-colors cursor-pointer z-20"
-                      title="Delete Announcement"
-                    >
-                      ✕
-                    </button>
-                    {ann.image_url && (
-                      <div className="w-full sm:w-28 h-36 sm:h-28 rounded-xl overflow-hidden shrink-0 border border-[#dfe2f2]">
-                        <img src={ann.image_url} alt="Cover" className="w-full h-full object-cover" />
-                      </div>
-                    )}
-                    <div className="flex flex-col w-full text-center sm:text-left pr-0 sm:pr-8">
-                      <div className="flex items-center justify-center sm:justify-start gap-2 mb-1.5">
-                        <span className="text-[9.5px] font-bold uppercase tracking-widest bg-[#fff3d1] text-[#1e2246] border border-[#ffc749] px-2.5 py-0.5 rounded-full">
-                          {ann.category || 'Update'}
-                        </span>
-                        {ann.created_at && (
-                          <span className="text-[10px] font-semibold text-[#626a9f]">
-                            {new Date(ann.created_at).toLocaleDateString()}
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="text-sm sm:text-base font-extrabold text-[#1e2246] mb-1">{ann.title}</h4>
-                      <p className="text-xs text-[#4c5384] leading-relaxed font-medium whitespace-pre-wrap">
-                        {ann.content}
-                      </p>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {isMobile && (
-              <button
-                type="button"
-                onClick={() => setIsMobileCommsComposerOpen(true)}
-                className="ola-adm-btn-yellow fixed bottom-24 right-4 px-5 h-12 rounded-full flex items-center justify-center gap-1.5 text-xs font-extrabold uppercase tracking-wider z-[180] cursor-pointer"
-                aria-label="New Announcement"
-              >
-                <span className="text-lg leading-none">+</span>
-                <span>Publicar</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* CHAT MODERATOR VIEW */}
-      {activeCommsTab === 'Chat' && (
-        <div className="fixed inset-0 z-[650] bg-[#1e2246]/55 backdrop-blur-xl flex items-center justify-center p-2 sm:p-6 md:p-10 font-montserrat">
-          <div className="w-full h-full max-w-7xl relative shadow-2xl rounded-[2.5rem]">
-            <SeminarRoom
-              currentUser={{
-                id: adminProfile.id,
-                full_name: `${adminProfile.firstName} ${adminProfile.lastName}`,
-                avatar_url: adminProfile.avatarUrl,
-                level: 'ALL',
-              }}
-              userRole="admin"
-              roomScope="dual"
-              onClose={() => setActiveCommsTab('General')}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* FORUM MODERATOR VIEW */}
-      {activeCommsTab === 'Forum' && (
-        <div className="fixed inset-0 z-[650] bg-[#1e2246]/55 backdrop-blur-xl flex items-center justify-center p-2 sm:p-6 md:p-10 font-montserrat">
-          <div className="w-full h-full max-w-7xl relative shadow-2xl rounded-[2.5rem]">
-            <ForumBoard
-              currentUser={{
-                id: adminProfile.id,
-                role: 'admin',
-                level: 'ALL',
-                first_name: adminProfile.firstName,
-                last_name: adminProfile.lastName,
-                avatar_url: adminProfile.avatarUrl,
-              }}
-              onClose={() => setActiveCommsTab('General')}
-            />
-          </div>
-        </div>
-      )}
-    </div>
+    <CommsHub
+      embedded={true}
+      userRole="admin"
+      initialSection="notices"
+      currentUser={{
+        id: adminProfile.id,
+        first_name: adminProfile.firstName,
+        last_name: adminProfile.lastName,
+        full_name: `${adminProfile.firstName} ${adminProfile.lastName}`.trim() || 'Admin',
+        avatar_url: adminProfile.avatarUrl,
+        role: 'admin',
+        level: 'ALL',
+      }}
+      onToast={showToast}
+    />
   );
 
   // =====================================================
@@ -4479,7 +4191,9 @@ const AdminHub = () => {
       ========================================== */}
       <main
         className={`relative z-10 flex-1 w-full ${
-          activeModule === 'CONTENTS' ? 'px-3 sm:px-6 lg:px-8 pt-4' : 'px-4 sm:px-6 lg:px-10 pt-7 sm:pt-9'
+          activeModule === 'CONTENTS' || activeModule === 'COMMUNICATIONS'
+            ? 'px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4'
+            : 'px-4 sm:px-6 lg:px-10 pt-7 sm:pt-9'
         }`}
       >
         {/* ACCOUNTS OVERVIEW */}
@@ -5193,7 +4907,7 @@ const AdminHub = () => {
                                       {el.type === 'short_answer' && el.data && (
                                         <>
                                           <div
-                                            dangerouslySetInnerHTML={{ __html: el.data.questionHtml }}
+                                            dangerouslySetInnerHTML={{ __html: normalizeLightHtml(el.data.questionHtml) }}
                                             className="w-full break-words text-[#1e2246] text-base font-bold"
                                           />
                                           <input
@@ -5257,7 +4971,7 @@ const AdminHub = () => {
                                                       />
                                                     );
                                                   }
-                                                  return <span key={i} dangerouslySetInnerHTML={{ __html: part }} />;
+                                                  return <span key={i} dangerouslySetInnerHTML={{ __html: normalizeLightHtml(part) }} />;
                                                 })}
                                               </div>
                                             </div>
@@ -5268,7 +4982,7 @@ const AdminHub = () => {
                                         <>
                                           {el.data.promptHtml && (
                                             <div
-                                              dangerouslySetInnerHTML={{ __html: el.data.promptHtml }}
+                                              dangerouslySetInnerHTML={{ __html: normalizeLightHtml(el.data.promptHtml) }}
                                               className="mb-3 text-base font-bold text-[#1e2246]"
                                             />
                                           )}
@@ -5303,7 +5017,7 @@ const AdminHub = () => {
                                                     {letter}
                                                   </span>
                                                   <div
-                                                    dangerouslySetInnerHTML={{ __html: opt.html }}
+                                                    dangerouslySetInnerHTML={{ __html: normalizeLightHtml(opt.html) }}
                                                     className="pointer-events-none text-sm font-bold"
                                                   />
                                                 </button>
@@ -5551,7 +5265,7 @@ const AdminHub = () => {
                                         {el.type === 'word_search' && (
                                           <>
                                             <div
-                                              dangerouslySetInnerHTML={{ __html: el.data.promptHtml }}
+                                              dangerouslySetInnerHTML={{ __html: normalizeLightHtml(el.data.promptHtml) }}
                                               className="w-full whitespace-pre-wrap break-words border-b border-[#dfe2f2] pb-4 text-base font-bold text-[#1e2246]"
                                             />
                                             <div className="flex flex-wrap gap-2">
