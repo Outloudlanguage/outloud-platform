@@ -952,13 +952,13 @@ export default function ForumPane({
           {showEmojiPicker && (
             <div className="mx-3 mb-2 rounded-2xl bg-white/95 border-2 border-white shadow-lg p-3 z-30">
               <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#dfe2f2]">
-                <div className="flex gap-1">
+                <div className="flex gap-1 overflow-x-auto ola-ch-no-scroll">
                   {Object.keys(EMOJI_CATEGORIES).map((cat) => (
                     <button
                       type="button"
                       key={cat}
                       onClick={() => setSelectedEmojiCategory(cat)}
-                      className={`px-2.5 py-1 rounded-full text-[9.5px] font-extrabold uppercase cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-full text-[9.5px] font-extrabold uppercase shrink-0 whitespace-nowrap cursor-pointer ${
                         selectedEmojiCategory === cat ? 'bg-[#1e2246] text-[#ffc749]' : 'bg-[#f4f6fc] text-[#454d82]'
                       }`}
                     >
@@ -969,12 +969,12 @@ export default function ForumPane({
                 <button
                   type="button"
                   onClick={() => setShowEmojiPicker(false)}
-                  className="text-xs font-extrabold text-[#626a9f] cursor-pointer"
+                  className="text-xs font-extrabold text-[#626a9f] shrink-0 cursor-pointer"
                 >
                   ✕
                 </button>
               </div>
-              <div className="grid grid-cols-8 gap-1 max-h-28 overflow-y-auto ola-ch-scroll">
+              <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 max-h-48 overflow-y-auto ola-ch-scroll">
                 {EMOJI_CATEGORIES[selectedEmojiCategory].map((emoji, idx) => (
                   <button
                     type="button"

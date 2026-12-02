@@ -774,7 +774,7 @@ export default function LiveChatPane({
                         type="button"
                         key={cat}
                         onClick={() => setSelectedEmojiCategory(cat)}
-                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider cursor-pointer ${
+                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0 whitespace-nowrap cursor-pointer ${
                           selectedEmojiCategory === cat
                             ? 'bg-[#1e2246] text-[#ffc749]'
                             : 'bg-[#f4f6fc] text-[#454d82]'
@@ -787,12 +787,12 @@ export default function LiveChatPane({
                   <button
                     type="button"
                     onClick={() => setShowEmojiPicker(false)}
-                    className="text-xs font-extrabold text-[#626a9f] hover:text-[#1e2246] px-1 cursor-pointer"
+                    className="text-xs font-extrabold text-[#626a9f] hover:text-[#1e2246] px-1 shrink-0 cursor-pointer"
                   >
                     ✕
                   </button>
                 </div>
-                <div className="grid grid-cols-8 sm:grid-cols-10 md:grid-cols-12 gap-1 max-h-32 overflow-y-auto ola-ch-scroll">
+                <div className="grid grid-cols-8 sm:grid-cols-10 md:grid-cols-12 gap-1 max-h-52 overflow-y-auto ola-ch-scroll">
                   {EMOJI_CATEGORIES[selectedEmojiCategory].map((emoji, idx) => (
                     <button
                       type="button"
