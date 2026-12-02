@@ -10,12 +10,12 @@ export const LEVEL_UNIT_MAP = {
 export const LEVEL_OPTIONS = Object.keys(LEVEL_UNIT_MAP);
 
 export const LESSON_TOOLS = [
-  'Text', 'Shape', 'Video', 'Audio', 'Image', 'Record & Compare', 
+  'Text', 'Shape', 'Video', 'Audio', 'Image', 'Record & Compare', 'Vocab Cards',
   'Fill in the blank', 'Drag and drop', 'Short answer', 'Multiple selection', 'Slider bar', 'Next Screen Button'
 ];
 
 export const WORKBOOK_TOOLS = [
-  'Text', 'Shape', 'Image', 'Record & Compare', 
+  'Text', 'Shape', 'Image', 'Record & Compare', 'Vocab Cards',
   'Fill in the blank', 'Drag and drop', 'Short answer', 'Multiple selection', 'Slider bar',
   'Crossword', 'Word search', 'Next Screen Button'
 ];

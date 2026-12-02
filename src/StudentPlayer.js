@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './SupabaseClient';
 import RecordCompareActivity from './RecordCompareActivity';
+import VocabCardsActivity from './components/VocabCardsActivity';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 
 const isDirectVideoUrl = (url) => /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url || '');
@@ -268,6 +269,7 @@ const ELEMENT_META = {
   slider_bar: { label: 'Escala Interactiva', badge: 'bg-[#fff3d1] text-[#1e2246] border-[#ffc749]' },
   crossword: { label: 'Crucigrama', badge: 'bg-[#e8eaf7] text-[#454d82] border-[#626a9f]/30' },
   word_search: { label: 'Sopa de Letras', badge: 'bg-[#e7faf3] text-[#128063] border-[#16a37f]/40' },
+  vocab_cards: { label: 'Tarjetas Interactivas', badge: 'bg-[#fff3d1] text-[#1e2246] border-[#ffc749]' },
 };
 
 const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
@@ -476,6 +478,19 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
       possible++;
       if (studentAnswers[`${el.id}_recorded`]) correct++;
       else incorrect++;
+    } else if (el.type === 'vocab_cards') {
+      const state = studentAnswers[el.id];
+      if (state?.mode === 'quiz') {
+        const total = state.total || 0;
+        const correctCount = state.correctCount || 0;
+        possible += total;
+        correct += correctCount;
+        incorrect += Math.max(0, total - correctCount);
+      } else {
+        possible++;
+        if (state && state.total > 0 && state.exploredCount >= state.total) correct++;
+        else incorrect++;
+      }
     }
 
     return { possible, correct, incorrect };
@@ -828,6 +843,7 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
                 'crossword',
                 'word_search',
                 'record_compare',
+                'vocab_cards',
               ].includes(el.type);
 
               /* ---------- MEDIA CARDS (VIDEO / IMAGE / AUDIO) ---------- */
@@ -1016,6 +1032,20 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
                           }));
                           proceedToNext();
                         }}
+                      />
+                    )}
+
+                    {/* 1B. INTERACTIVE VOCAB & PRESET CARDS */}
+                    {el.type === 'vocab_cards' && (
+                      <VocabCardsActivity
+                        elementId={el.id}
+                        data={el.data}
+                        activityType={activityType}
+                        showFeedback={showFeedback}
+                        savedState={studentAnswers[el.id]}
+                        onStateChange={(nextState) =>
+                          setStudentAnswers((prev) => ({ ...prev, [el.id]: nextState }))
+                        }
                       />
                     )}
 

@@ -159,10 +159,25 @@ serve(async (req) => {
           possible++;
           if (answers[`${el.id}_recorded`]) correct++; else incorrect++;
        }
+       else if (el.type === 'vocab_cards') {
+          const ans = answers[el.id];
+          if (ans?.mode === 'quiz' && Array.isArray(ans.expectedKeys) && ans.expectedKeys.length > 0) {
+             ans.expectedKeys.forEach((expectedKey: string, idx: number) => {
+                possible++;
+                if (ans.quizAnswers?.[idx] === expectedKey) correct++;
+                else incorrect++;
+             });
+          } else {
+             possible++;
+             if (ans && ans.total > 0 && ans.exploredCount >= ans.total) correct++;
+             else incorrect++;
+          }
+       }
 
        // Categorización de los resultados
        if (possible > 0) {
           if (el.type === 'record_compare') { add('Listening', possible, correct, incorrect); add('Speaking', possible, correct, incorrect); }
+          else if (el.type === 'vocab_cards') { add('Listening', possible, correct, incorrect); add('Comprehension', possible, correct, incorrect); }
           else if (el.type === 'fill_in_the_blank') { add('Grammar', possible, correct, incorrect); add('Writing', possible, correct, incorrect); }
           else if (el.type === 'drag_and_drop') { add('Reading', possible, correct, incorrect); } 
           else if (el.type === 'short_answer') { add('Writing', possible, correct, incorrect); }

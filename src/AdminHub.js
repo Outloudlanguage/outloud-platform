@@ -16,6 +16,7 @@ import SliderBarModal from './components/AdminHub/Modals/SliderBarModal';
 import CrosswordModal from './components/AdminHub/Modals/CrosswordModal';
 import WordSearchModal from './components/AdminHub/Modals/WordSearchModal';
 import NavButtonModal from './components/AdminHub/Modals/NavButtonModal';
+import VocabCardsModal from './components/AdminHub/Modals/VocabCardsModal';
 import AdminDropdown from './components/ui/AdminDropdown';
 import StudentManagerModal from './components/AdminHub/Tabs/StudentManagerModal';
 import PhoneInput from 'react-phone-number-input';
@@ -2482,6 +2483,9 @@ const AdminHub = () => {
     } else if (tool === 'Word search') {
       setEditingElementId(null);
       setActiveModal('word_search');
+    } else if (tool === 'Vocab Cards') {
+      setEditingElementId(null);
+      setActiveModal('vocab_cards');
     } else if (tool === 'Next Screen Button') spawnInteractiveElement('nav_button');
   };
 
@@ -5467,6 +5471,48 @@ const AdminHub = () => {
                                       );
                                     })()}
 
+                                  {/* INTERACTIVE VOCAB & PRESET CARDS PREVIEW */}
+                                  {el.type === 'vocab_cards' && (
+                                    <div className="ola-adm-card-pearl w-full max-w-4xl rounded-[2rem] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md">
+                                      <div className="space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="text-[10px] font-extrabold uppercase tracking-widest bg-[#1e2246] text-[#ffc749] px-3 py-0.5 rounded-full">
+                                            Vocab Cards
+                                          </span>
+                                          <span className="text-[10px] font-extrabold uppercase tracking-wider bg-[#e8eaf7] text-[#454d82] px-2.5 py-0.5 rounded-full">
+                                            {el.data?.sourceType === 'custom' ? 'Custom R2 Deck' : 'Preset Template'}
+                                          </span>
+                                          <span className="text-[10px] font-extrabold uppercase tracking-wider bg-[#fff3d1] text-[#1e2246] border border-[#ffc749] px-2.5 py-0.5 rounded-full">
+                                            Mode: {(el.data?.mode || 'auto').toUpperCase()}
+                                          </span>
+                                        </div>
+                                        <h4 className="text-lg font-extrabold text-[#1e2246]">
+                                          {el.data?.title || el.data?.presetId || 'Interactive Card Deck'}
+                                        </h4>
+                                        <p className="text-xs font-semibold text-[#4c5384]">
+                                          {el.data?.sourceType === 'custom'
+                                            ? `${el.data?.customCards?.length || 0} custom cards • Paced in groups of 6`
+                                            : `Preset: ${el.data?.presetId || 'alphabet'} • Paced in groups of 6 • Quiz pace: ${
+                                                el.data?.quizLength === 'full' ? 'Full Deck' : 'Smart (12)'
+                                              }`}
+                                        </p>
+                                      </div>
+
+                                      {!isPreviewMode && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingElementId(el.id);
+                                            setActiveModal('vocab_cards');
+                                          }}
+                                          className="ola-adm-btn-outline px-4 py-2 rounded-full text-[11px] font-extrabold uppercase tracking-wider cursor-pointer shrink-0"
+                                        >
+                                          Configure Deck
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+
                                   {/* PUZZLES (CROSSWORD & WORD SEARCH) */}
                                   {(el.type === 'crossword' || el.type === 'word_search') && el.data && (
                                     <div className="w-full max-w-6xl bg-white rounded-[2rem] border-2 border-white p-6 flex flex-col md:flex-row gap-7 shadow-md">
@@ -5902,6 +5948,16 @@ const AdminHub = () => {
         isOpen={activeModal === 'nav_button'}
         initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
         onSave={(d) => handleSaveModal('nav_button', d)}
+        onCancel={() => {
+          setActiveModal(null);
+          setEditingElementId(null);
+        }}
+      />
+      <VocabCardsModal
+        isOpen={activeModal === 'vocab_cards'}
+        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        studioType={contentType}
+        onSave={(d) => handleSaveModal('vocab_cards', d)}
         onCancel={() => {
           setActiveModal(null);
           setEditingElementId(null);
