@@ -275,8 +275,7 @@ export default function VocabCardsActivity({
   // Initialize state on mount so StudentPlayer knows expected count
   useEffect(() => {
     emitState(exploredKeys, quizAnswers);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elementId, isQuiz, cards.length]);
+  }, [elementId, isQuiz, cards.length, emitState, exploredKeys, quizAnswers]);
 
   // ==========================================
   // EXPLORE MODE HANDLERS
