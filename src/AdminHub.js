@@ -19,6 +19,8 @@ import VocabCardsModal from './components/AdminHub/Modals/VocabCardsModal';
 import AdminDropdown from './components/ui/AdminDropdown';
 import StudentManagerModal from './components/AdminHub/Tabs/StudentManagerModal';
 import PdfSlideReader from './components/PdfSlideReader';
+import OutLoudVideoPlayer from './components/OutLoudVideoPlayer';
+import AudioSlicerModal from './components/AdminHub/AudioSlicerModal';
 import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import StatisticsHub from './components/StatisticsHub';
@@ -28,17 +30,7 @@ import ProfitMarginAnalysis from './statistics_engines/ProfitMarginAnalysis';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 
-// ==========================================
-// SAFE URL EXTRACTOR FOR CLOUDFLARE IFRAMES
-// ==========================================
-const extractVideoUrl = (rawInput) => {
-  if (!rawInput) return '';
-  if (rawInput.includes('<iframe') && rawInput.includes('src=')) {
-    const match = rawInput.match(/src=["'](.*?)["']/);
-    if (match && match[1]) return match[1];
-  }
-  return rawInput;
-};
+
 
 // Ensures legacy dark-mode white inline text stays readable on light Studio cards
 const normalizeLightHtml = (html) => {
@@ -2298,6 +2290,7 @@ const AdminHub = () => {
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isAudioSlicerOpen, setIsAudioSlicerOpen] = useState(false);
   const [contentType, setContentType] = useState('Lesson');
   const [selectedLevel, setSelectedLevel] = useState('');
   const [selectedUnit, setSelectedUnit] = useState('');
@@ -4288,13 +4281,32 @@ const AdminHub = () => {
                       >
                         ⚙ {selectedLevel ? selectedLevel.split(':')[0] : 'Level'} • {selectedUnit || 'Unit'}
                       </button>
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider bg-[#1e2246] text-[#ffc749] px-3 py-1 rounded-full shrink-0">
-                        {contentType}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setIsAudioSlicerOpen(true)}
+                          className="px-3 py-1.5 rounded-full bg-[#fff3d1] hover:bg-[#ffc749] border-2 border-[#1e2246] text-[#1e2246] text-[10px] font-extrabold uppercase tracking-wider cursor-pointer shrink-0"
+                        >
+                          ✂ Slicer
+                        </button>
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider bg-[#1e2246] text-[#ffc749] px-3 py-1 rounded-full shrink-0">
+                          {contentType}
+                        </span>
+                      </div>
                     </div>
                   )}
 
                   <div className={`flex items-center gap-1.5 sm:gap-2 shrink-0 ${isMobile ? 'w-full justify-between' : 'ml-auto'}`}>
+                    {!isMobile && (
+                      <button
+                        type="button"
+                        onClick={() => setIsAudioSlicerOpen(true)}
+                        className="px-3 py-1.5 rounded-full bg-[#fff3d1] hover:bg-[#ffc749] border-2 border-[#1e2246] text-[#1e2246] text-[10px] font-extrabold uppercase tracking-wider whitespace-nowrap cursor-pointer transition-colors shrink-0"
+                        title="Cortar diálogo por silencios y descargar MP3s en ZIP"
+                      >
+                        ✂ Audio Slicer
+                      </button>
+                    )}
                     {!['Manuals', 'Cue Cards'].includes(contentType) && (
                       <>
                         <button
@@ -4559,12 +4571,10 @@ const AdminHub = () => {
                                     )}
 
                                     {el.type === 'video' && (
-                                      <iframe
-                                        src={extractVideoUrl(el.url)}
-                                        title="Video Block"
-                                        className="w-full aspect-video border-none rounded-2xl bg-[#1e2246]"
-                                        allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
-                                        allowFullScreen
+                                      <OutLoudVideoPlayer
+                                        url={el.url}
+                                        title={selectedUnit ? `${selectedLevel?.split(':')[0] || ''} • ${selectedUnit}` : 'Lesson Video'}
+                                        badge={contentType}
                                       />
                                     )}
 
@@ -5690,6 +5700,13 @@ const AdminHub = () => {
           setActiveModal(null);
           setEditingElementId(null);
         }}
+      />
+      <AudioSlicerModal
+        isOpen={isAudioSlicerOpen}
+        onClose={() => setIsAudioSlicerOpen(false)}
+        defaultLevel={selectedLevel}
+        defaultUnit={selectedUnit}
+        onToast={showToast}
       />
 
       {/* SAVE BLUEPRINT CONFIRMATION MODAL */}

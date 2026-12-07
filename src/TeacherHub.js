@@ -777,8 +777,10 @@ const TeacherPdfViewerModal = ({ isOpen, type, onClose, defaultUnit }) => {
     <div
       onClick={(e) => e.target === e.currentTarget && onClose()}
       className="fixed inset-0 z-[600] flex items-center justify-center p-0 sm:p-4 bg-[#1e2246]/65 backdrop-blur-xl font-montserrat"
-      onContextMenu={(e) => e.preventDefault()}
-      style={{ WebkitTouchCallout: 'none' }}
+      onContextMenu={(e) => {
+        if (!window.__OLA_IS_ADMIN__) e.preventDefault();
+      }}
+      style={window.__OLA_IS_ADMIN__ ? undefined : { WebkitTouchCallout: 'none' }}
     >
       <div className="ola-th-card-pearl ola-th-modal-pop relative w-full max-w-5xl rounded-none sm:rounded-[2.25rem] flex flex-col h-[100dvh] sm:h-[92vh] overflow-hidden">
         {/* Compact Top Bar: Deck Toggle + Level/Unit Selectors + Close */}
@@ -1386,9 +1388,10 @@ const TeacherHub = ({ onReturnHome }) => {
   const [pdfViewerConfig, setPdfViewerConfig] = useState({ isOpen: false, type: 'Manuals' });
   const [activeJitsiSession, setActiveJitsiSession] = useState(null);
 
-  // ANTI-PIRACY: Global Right-Click Lock for Teachers
+  // ANTI-PIRACY: Global Right-Click Lock for Teachers (Always bypassed for Admin)
   useEffect(() => {
     const handleContextMenu = (e) => {
+      if (window.__OLA_IS_ADMIN__) return;
       if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
         e.preventDefault();
       }

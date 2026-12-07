@@ -196,6 +196,33 @@ export default function PdfSlideReader({
 
     await page.render({ canvasContext: offCtx, viewport }).promise;
 
+    // Stamp traceable forensic watermark onto canvas pixels for non-admin users
+    const wmLines = !window.__OLA_IS_ADMIN__ ? window.__OLA_WATERMARK_LINES__ : null;
+    if (Array.isArray(wmLines) && wmLines.length > 0) {
+      offCtx.save();
+      const baseFont = Math.max(11, Math.round(offscreen.width * 0.0145));
+      offCtx.font = `700 ${baseFont}px Montserrat, Arial, sans-serif`;
+      offCtx.textAlign = 'center';
+      offCtx.textBaseline = 'middle';
+      offCtx.fillStyle = 'rgba(30, 34, 70, 0.11)';
+
+      const stepX = Math.max(260, Math.round(offscreen.width * 0.42));
+      const stepY = Math.max(170, Math.round(offscreen.height * 0.24));
+
+      for (let y = -stepY; y < offscreen.height + stepY; y += stepY) {
+        for (let x = -stepX; x < offscreen.width + stepX; x += stepX) {
+          offCtx.save();
+          offCtx.translate(x, y);
+          offCtx.rotate((-24 * Math.PI) / 180);
+          wmLines.forEach((line, idx) => {
+            offCtx.fillText(line, 0, (idx - 1) * (baseFont * 1.38));
+          });
+          offCtx.restore();
+        }
+      }
+      offCtx.restore();
+    }
+
     const entry = { canvas: offscreen, cssWidth, cssHeight };
     if (cacheRef.current.size >= MAX_CACHE_ENTRIES) {
       const oldestKey = cacheRef.current.keys().next().value;
@@ -343,8 +370,24 @@ export default function PdfSlideReader({
     background: 'linear-gradient(135deg, #fdebc0 0%, #f6eff5 45%, #e5e8fa 78%, #d9dff8 100%)',
   };
 
+  const isAdminUser = typeof window !== 'undefined' && Boolean(window.__OLA_IS_ADMIN__);
+
   const readerContent = (
-    <div className={wrapperClasses} style={ambientBgStyle}>
+    <div
+      className={`${wrapperClasses}${isAdminUser ? '' : ' ola-pdf-protected'}`}
+      style={
+        isAdminUser
+          ? ambientBgStyle
+          : { ...ambientBgStyle, WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }
+      }
+      onContextMenu={(e) => {
+        if (!window.__OLA_IS_ADMIN__) e.preventDefault();
+      }}
+      onDragStart={(e) => {
+        if (!window.__OLA_IS_ADMIN__) e.preventDefault();
+      }}
+    >
+      {!isAdminUser && <style>{`@media print { .ola-pdf-protected { display: none !important; } }`}</style>}
       {/* Subtle Architectural Dot Pattern */}
       <div
         className="absolute inset-0 pointer-events-none opacity-60"
@@ -427,17 +470,37 @@ export default function PdfSlideReader({
           </div>
         ) : (
           <div
-            className={`relative rounded-2xl bg-white p-1.5 sm:p-2 shadow-[0_22px_48px_-16px_rgba(30,34,70,0.3)] border-2 border-white transition-opacity duration-150 ${
+            onContextMenu={(e) => {
+              if (!window.__OLA_IS_ADMIN__) e.preventDefault();
+            }}
+            onDragStart={(e) => {
+              if (!window.__OLA_IS_ADMIN__) e.preventDefault();
+            }}
+            style={
+              isAdminUser
+                ? undefined
+                : { WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }
+            }
+            className={`relative rounded-2xl bg-white p-1.5 sm:p-2 shadow-[0_22px_48px_-16px_rgba(30,34,70,0.3)] border-2 border-white transition-opacity duration-150 select-none ${
               zoom > 1.01 ? 'm-auto' : ''
             }`}
           >
             <canvas
               ref={displayCanvasRef}
-              onContextMenu={(e) => e.preventDefault()}
-              className="block rounded-xl select-none"
+              draggable={isAdminUser}
+              style={isAdminUser ? undefined : { WebkitUserDrag: 'none', WebkitTouchCallout: 'none' }}
+              className={`block rounded-xl ${isAdminUser ? '' : 'select-none pointer-events-none'}`}
             />
+            {!isAdminUser && (
+              <div
+                aria-hidden="true"
+                onContextMenu={(e) => e.preventDefault()}
+                onDragStart={(e) => e.preventDefault()}
+                className="absolute inset-0 z-10 rounded-2xl bg-transparent"
+              />
+            )}
             {isRenderingPage && (
-              <div className="absolute top-3 right-3 w-5 h-5 border-2 border-[#626a9f]/30 border-t-[#1e2246] rounded-full animate-spin bg-white/80" />
+              <div className="absolute top-3 right-3 z-20 w-5 h-5 border-2 border-[#626a9f]/30 border-t-[#1e2246] rounded-full animate-spin bg-white/80" />
             )}
           </div>
         )}

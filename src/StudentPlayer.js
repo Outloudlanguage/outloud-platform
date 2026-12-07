@@ -2,32 +2,144 @@ import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './SupabaseClient';
 import RecordCompareActivity from './RecordCompareActivity';
 import VocabCardsActivity from './components/VocabCardsActivity';
+import OutLoudVideoPlayer from './components/OutLoudVideoPlayer';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 
-const isDirectVideoUrl = (url) => /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url || '');
+const formatAudioTime = (sec) => {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+};
 
-const extractVideoUrl = (rawInput) => {
-  if (!rawInput) return '';
-  let url = rawInput.trim();
-  if (url.includes('<iframe') && url.includes('src=')) {
-    const match = url.match(/src=["'](.*?)["']/);
-    if (match && match[1]) url = match[1];
-  }
+const OutLoudAudioBar = ({ src }) => {
+  const audioRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [curTime, setCurTime] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [rate, setRate] = useState(1);
 
-  // Cloudflare Stream: transparent pillarbox/letterbox + OutLoud gold controls
-  if (/cloudflarestream\.com|videodelivery\.net/i.test(url)) {
-    try {
-      const parsed = new URL(url);
-      parsed.searchParams.set('letterboxColor', 'transparent');
-      parsed.searchParams.set('primaryColor', '#ffc749');
-      return parsed.toString();
-    } catch {
-      const sep = url.includes('?') ? '&' : '?';
-      return `${url}${sep}letterboxColor=transparent&primaryColor=%23ffc749`;
+  useEffect(() => {
+    setPlaying(false);
+    setCurTime(0);
+    setDur(0);
+    setRate(1);
+  }, [src]);
+
+  const togglePlay = () => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (a.paused || a.ended) {
+      a.play().catch(() => {});
+    } else {
+      a.pause();
     }
-  }
+  };
 
-  return url;
+  const rewindFive = () => {
+    const a = audioRef.current;
+    if (!a) return;
+    a.currentTime = Math.max(0, a.currentTime - 5);
+    setCurTime(a.currentTime);
+  };
+
+  const toggleSpeed = () => {
+    const a = audioRef.current;
+    const next = rate === 1 ? 0.75 : 1;
+    if (a) a.playbackRate = next;
+    setRate(next);
+  };
+
+  const pct = dur > 0 ? Math.min(100, (curTime / dur) * 100) : 0;
+
+  return (
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="w-full max-w-2xl bg-[#1e2246] text-white border-2 border-white/80 rounded-[1.5rem] px-3.5 py-3 sm:px-5 sm:py-3.5 shadow-[0_16px_34px_-12px_rgba(30,34,70,0.42),0_0_18px_rgba(255,199,73,0.22)] flex items-center gap-3"
+    >
+      <audio
+        ref={audioRef}
+        src={src}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onLoadedMetadata={(e) => setDur(e.currentTarget.duration || 0)}
+        onTimeUpdate={(e) => setCurTime(e.currentTarget.currentTime || 0)}
+      />
+
+      <button
+        type="button"
+        onClick={togglePlay}
+        aria-label={playing ? 'Pausar audio' : 'Reproducir audio'}
+        className="w-11 h-11 rounded-full bg-gradient-to-b from-[#ffd66b] to-[#ffc749] border-2 border-[#1e2246] shadow-[0_3px_0_#0f1229] text-[#1e2246] flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
+      >
+        {playing ? (
+          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z" />
+          </svg>
+        ) : (
+          <svg className="w-4 h-4 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={rewindFive}
+        title="Retroceder 5 segundos"
+        className="px-2.5 h-8 rounded-full bg-white/12 hover:bg-white/25 text-[10px] font-extrabold tracking-wide shrink-0 cursor-pointer transition-colors"
+      >
+        -5s
+      </button>
+
+      <div className="flex-1 flex flex-col gap-1 min-w-0">
+        <div className="relative w-full h-4 flex items-center">
+          <div className="w-full h-2 rounded-full bg-white/20 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#ffd66b] to-[#ffc749] rounded-full transition-all duration-100"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={dur || 0}
+            step={0.1}
+            value={curTime}
+            onChange={(e) => {
+              const v = parseFloat(e.target.value);
+              if (audioRef.current && !Number.isNaN(v)) {
+                audioRef.current.currentTime = v;
+                setCurTime(v);
+              }
+            }}
+            aria-label="Línea de tiempo del audio"
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          />
+        </div>
+        <div className="flex justify-between text-[10px] font-bold tabular-nums text-white/75">
+          <span>{formatAudioTime(curTime)}</span>
+          <span>{formatAudioTime(dur)}</span>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={toggleSpeed}
+        title="Velocidad de escucha"
+        className={`px-2.5 h-8 rounded-full text-[10.5px] font-extrabold tracking-wider shrink-0 cursor-pointer transition-colors border ${
+          rate !== 1
+            ? 'bg-[#ffc749] text-[#1e2246] border-[#1e2246]'
+            : 'bg-white/12 hover:bg-white/25 text-white border-white/15'
+        }`}
+      >
+        {rate}x
+      </button>
+    </div>
+  );
 };
 
 // Strips punctuation and spaces for bulletproof string comparison
@@ -187,7 +299,8 @@ const PlayerThemeStyles = () => (
     .ola-sp-spark { animation: olaSpSpark 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
     .ola-sp-video-stage {
-      background: linear-gradient(135deg, #fdebc0 0%, #eaedfb 52%, #cfd6f7 100%);
+      background: linear-gradient(135deg, rgba(253, 235, 192, 0.82) 0%, rgba(234, 237, 251, 0.88) 52%, rgba(207, 214, 247, 0.86) 100%);
+      box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.9), 0 0 28px rgba(255, 199, 73, 0.16);
     }
 
     .ola-sp-root .font-black { font-weight: 800; }
@@ -195,20 +308,19 @@ const PlayerThemeStyles = () => (
 
     @media (max-width: 1023px) {
       .ola-sp-card-pearl {
-        background: #fdfcf8 !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border: 2px solid #1e2246 !important;
-        box-shadow: 0 5px 0 rgba(30, 34, 70, 0.14), 0 12px 24px -14px rgba(30, 34, 70, 0.18) !important;
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(242, 244, 253, 0.78) 100%) !important;
+        backdrop-filter: blur(18px) saturate(165%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+        border: 2px solid rgba(255, 255, 255, 0.92) !important;
+        box-shadow: 0 16px 34px -16px rgba(45, 51, 96, 0.24), inset 0 2px 2px #ffffff !important;
       }
-      .ola-sp-card-gold,
+      .ola-sp-card-gold {
+        border: 2px solid rgba(255, 255, 255, 0.95) !important;
+        box-shadow: 0 18px 36px -16px rgba(196, 138, 12, 0.28), inset 0 2px 2px #ffffff !important;
+      }
       .ola-sp-card-indigo {
-        border: 2px solid #1e2246 !important;
-        box-shadow: 0 5px 0 #1e2246 !important;
-      }
-      .ola-sp-float,
-      .ola-sp-wave {
-        animation: none !important;
+        border: 2px solid rgba(255, 255, 255, 0.45) !important;
+        box-shadow: 0 18px 38px -16px rgba(45, 51, 96, 0.36) !important;
       }
     }
   `}</style>
@@ -367,9 +479,12 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  // Anti-Piracy: Blocks right-clicking anywhere inside the player
+  // Anti-Piracy: Blocks right-clicking anywhere inside the player (Bypassed for Admin)
   useEffect(() => {
-    const handleContextMenu = (e) => e.preventDefault();
+    const handleContextMenu = (e) => {
+      if (window.__OLA_IS_ADMIN__) return;
+      e.preventDefault();
+    };
     document.addEventListener('contextmenu', handleContextMenu);
     return () => document.removeEventListener('contextmenu', handleContextMenu);
   }, []);
@@ -757,8 +872,10 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
         ========================================== */
         <div
           id="student-player-container"
-          onContextMenu={(e) => e.preventDefault()}
-          style={{ WebkitTouchCallout: 'none' }}
+          onContextMenu={(e) => {
+            if (!window.__OLA_IS_ADMIN__) e.preventDefault();
+          }}
+          style={window.__OLA_IS_ADMIN__ ? undefined : { WebkitTouchCallout: 'none' }}
           className="ola-sp-root fixed inset-0 z-[500] flex flex-col text-[#1e2246] font-montserrat overflow-y-auto custom-scrollbar"
         >
           <PlayerBackdrop />
@@ -855,63 +972,55 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
                       el.type === 'video' ? 'max-w-5xl' : 'max-w-4xl'
                     } rounded-[2.25rem] p-3 sm:p-5 mx-auto relative overflow-hidden`}
                   >
-                    {el.type === 'video' && (() => {
-                      const videoSrc = extractVideoUrl(el.url);
-                      const directFile = isDirectVideoUrl(videoSrc);
-                      const isBunnyEmbed = /mediadelivery\.net/i.test(videoSrc);
-
-                      return (
-                        <div className="flex flex-col gap-3">
-                          <div className="flex items-center justify-between px-2">
-                            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest bg-[#1e2246] text-[#ffc749] px-3 py-1 rounded-full">
-                              Video Interactivo
+                    {el.type === 'video' && (
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between px-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest bg-[#1e2246] text-[#ffc749] px-3.5 py-1 rounded-full shadow-sm">
+                              <span className="w-2 h-2 rounded-full bg-[#ffc749]" />
+                              <span>Video Interactivo</span>
                             </span>
-                            {videoWatched && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-[#e7faf3] text-[#128063] px-3 py-1 rounded-full">
-                                ✓ Visto
-                              </span>
-                            )}
+                            <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider text-[#454d82] bg-white/80 border border-white px-2.5 py-1 rounded-full">
+                              {levelCode} • Unidad {unitDisplay}
+                            </span>
                           </div>
-
-                          <div className="ola-sp-video-stage w-full rounded-[1.6rem] border-2 border-[#1e2246]/15 overflow-hidden flex items-center justify-center p-2 sm:p-3 shadow-inner">
-                            {directFile ? (
-                              <video
-                                src={videoSrc}
-                                controls
-                                playsInline
-                                controlsList="nodownload"
-                                onContextMenu={(e) => e.preventDefault()}
-                                onEnded={() => setVideoWatched(true)}
-                                className="w-auto max-w-full max-h-[68vh] rounded-[1.15rem] bg-transparent shadow-md"
-                              />
-                            ) : (
-                              <iframe
-                                src={videoSrc}
-                                title="Lesson Video"
-                                allowTransparency="true"
-                                className={`border-0 rounded-[1.15rem] bg-transparent ${
-                                  isBunnyEmbed
-                                    ? 'w-full max-w-[740px] aspect-[4/3] mx-auto shadow-md'
-                                    : 'w-full aspect-video'
-                                }`}
-                                allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
-                                allowFullScreen
-                              />
-                            )}
-                          </div>
+                          {videoWatched && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider bg-[#e7faf3] text-[#128063] border border-[#16a37f]/35 px-3 py-1 rounded-full">
+                              ✓ Visto
+                            </span>
+                          )}
                         </div>
-                      );
-                    })()}
+
+                        <div className="ola-sp-video-stage w-full rounded-[1.75rem] border-2 border-white overflow-hidden p-2 sm:p-3">
+                          <OutLoudVideoPlayer
+                            url={el.url}
+                            title={`${activityType} • Unidad ${unitDisplay}`}
+                            badge={levelCode}
+                            onEnded={() => setVideoWatched(true)}
+                          />
+                        </div>
+                      </div>
+                    )}
 
                     {el.type === 'image' && (
-                      <div className="bg-[#f4f6fc] rounded-[1.6rem] p-2 sm:p-3 border border-white flex items-center justify-center">
+                      <div
+                        onContextMenu={(e) => e.preventDefault()}
+                        onDragStart={(e) => e.preventDefault()}
+                        style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
+                        className="relative bg-[#f4f6fc] rounded-[1.6rem] p-2 sm:p-3 border border-white flex items-center justify-center overflow-hidden select-none"
+                      >
                         <img
                           src={el.url || el.data?.imageUrl}
                           alt="Visual Lesson Asset"
                           draggable="false"
-                          onContextMenu={(e) => e.preventDefault()}
-                          style={{ WebkitUserDrag: 'none' }}
+                          style={{ WebkitUserDrag: 'none', WebkitTouchCallout: 'none' }}
                           className="w-full h-auto max-h-[650px] object-contain rounded-[1.25rem] select-none pointer-events-none"
+                        />
+                        <div
+                          aria-hidden="true"
+                          onContextMenu={(e) => e.preventDefault()}
+                          onDragStart={(e) => e.preventDefault()}
+                          className="absolute inset-0 z-10 bg-transparent"
                         />
                       </div>
                     )}
@@ -934,24 +1043,29 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
                         </div>
 
                         {el.data?.imageUrl && (
-                          <img
-                            src={el.data.imageUrl}
-                            alt="Audio Cover"
-                            draggable="false"
+                          <div
                             onContextMenu={(e) => e.preventDefault()}
-                            style={{ WebkitUserDrag: 'none' }}
-                            className="w-full max-w-md rounded-3xl shadow-md mb-6 border-2 border-white select-none pointer-events-none"
-                          />
+                            onDragStart={(e) => e.preventDefault()}
+                            style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
+                            className="relative w-full max-w-md rounded-3xl shadow-md mb-6 border-2 border-white overflow-hidden select-none"
+                          >
+                            <img
+                              src={el.data.imageUrl}
+                              alt="Audio Cover"
+                              draggable="false"
+                              style={{ WebkitUserDrag: 'none', WebkitTouchCallout: 'none' }}
+                              className="w-full h-auto object-contain select-none pointer-events-none"
+                            />
+                            <div
+                              aria-hidden="true"
+                              onContextMenu={(e) => e.preventDefault()}
+                              onDragStart={(e) => e.preventDefault()}
+                              className="absolute inset-0 z-10 bg-transparent"
+                            />
+                          </div>
                         )}
 
-                        <div className="w-full max-w-2xl bg-[#f4f6fc] border-2 border-white rounded-2xl p-3 shadow-inner">
-                          <audio
-                            src={el.url || el.data?.audioUrl}
-                            controls
-                            controlsList="nodownload"
-                            className="w-full"
-                          />
-                        </div>
+                        <OutLoudAudioBar src={el.url || el.data?.audioUrl} />
                       </div>
                     )}
                   </div>
@@ -1002,14 +1116,24 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
 
                     {/* Optional Visual Prompt Image */}
                     {el.data?.imageUrl && (
-                      <div className="w-full rounded-[1.5rem] bg-[#f4f6fc] border border-white p-2 flex items-center justify-center">
+                      <div
+                        onContextMenu={(e) => e.preventDefault()}
+                        onDragStart={(e) => e.preventDefault()}
+                        style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
+                        className="relative w-full h-64 sm:h-80 rounded-[1.5rem] bg-[#f4f6fc] border border-white p-2.5 flex items-center justify-center overflow-hidden select-none"
+                      >
                         <img
                           src={el.data.imageUrl}
                           alt="Visual Prompt"
                           draggable="false"
+                          style={{ WebkitUserDrag: 'none', WebkitTouchCallout: 'none' }}
+                          className="w-full h-full object-contain rounded-[1.2rem] select-none pointer-events-none"
+                        />
+                        <div
+                          aria-hidden="true"
                           onContextMenu={(e) => e.preventDefault()}
-                          style={{ WebkitUserDrag: 'none' }}
-                          className="w-full h-64 sm:h-80 object-cover rounded-[1.2rem] select-none pointer-events-none"
+                          onDragStart={(e) => e.preventDefault()}
+                          className="absolute inset-0 z-10 bg-transparent"
                         />
                       </div>
                     )}
@@ -1259,14 +1383,26 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
 
                             return (
                               <div key={idx} className="bg-white rounded-[1.75rem] border border-[#dfe2f2] p-3.5 flex flex-col items-center gap-3.5 shadow-sm">
-                                <img
-                                  src={item.imageUrl}
-                                  draggable="false"
+                                <div
                                   onContextMenu={(e) => e.preventDefault()}
-                                  style={{ WebkitUserDrag: 'none' }}
-                                  className="w-full aspect-[4/5] rounded-2xl object-cover border border-[#dfe2f2] select-none pointer-events-none"
-                                  alt="Match Target"
-                                />
+                                  onDragStart={(e) => e.preventDefault()}
+                                  style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
+                                  className="relative w-full h-64 sm:h-80 rounded-2xl bg-[#f9fafe] border border-[#dfe2f2] p-2.5 flex items-center justify-center overflow-hidden select-none"
+                                >
+                                  <img
+                                    src={item.imageUrl}
+                                    draggable="false"
+                                    style={{ WebkitUserDrag: 'none', WebkitTouchCallout: 'none' }}
+                                    className="w-full h-full object-contain select-none pointer-events-none"
+                                    alt="Match Target"
+                                  />
+                                  <div
+                                    aria-hidden="true"
+                                    onContextMenu={(e) => e.preventDefault()}
+                                    onDragStart={(e) => e.preventDefault()}
+                                    className="absolute inset-0 z-10 bg-transparent"
+                                  />
+                                </div>
                                 <div
                                   onDragOver={handleDragOver}
                                   onDrop={(e) => handleDrop(e, zoneId)}

@@ -13,6 +13,7 @@ import PlacementTest from './components/PlacementTest';
 import CataLanding from './Cata-Beta/CataLanding';
 import SplashScreen from './components/SplashScreen';
 import DomusApp from './DomusApp';
+import SecurityWatermark from './components/SecurityWatermark';
 
 // ==========================================
 // RBAC & LOCALIZATION WRAPPER COMPONENT
@@ -81,43 +82,70 @@ const ProtectedRoute = ({ children, allowedRoles, forcedLanguage, isStudentHub =
 // ==========================================
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
+  const [watermarkUser, setWatermarkUser] = useState(null);
   const [currentPage, setCurrentPage] = useState(() => {
     const hash = window.location.hash.replace('#', '');
     return hash || 'home';
   });
 
-  // --- GLOBAL DOM PROTECTION & ANTI-TRANSLATION LOCK ---
+  // --- GLOBAL DOM PROTECTION & FORENSIC WATERMARK LOCK ---
   useEffect(() => {
+    let active = true;
+
     // 1. Anti-Translation (Always applies to everyone)
-    document.documentElement.lang = "en";
-    document.documentElement.classList.add("notranslate");
-    document.documentElement.setAttribute("translate", "no");
-    
+    document.documentElement.lang = 'en';
+    document.documentElement.classList.add('notranslate');
+    document.documentElement.setAttribute('translate', 'no');
+
     let metaGoogle = document.querySelector('meta[name="google"]');
     if (!metaGoogle) {
       metaGoogle = document.createElement('meta');
-      metaGoogle.name = "google";
+      metaGoogle.name = 'google';
       document.head.appendChild(metaGoogle);
     }
-    metaGoogle.content = "notranslate";
+    metaGoogle.content = 'notranslate';
 
-    // 2. Dynamic Anti-Theft Handlers
-    const handleContextMenu = (e) => e.preventDefault();
+    // 2. Dynamic Anti-Theft Handlers (NEVER active for Admin / General Manager)
+    const isExemptRoute = () =>
+      window.location.hash === '#cata-beta' || window.location.hash === '#domus';
+
+    const handleContextMenu = (e) => {
+      if (window.__OLA_IS_ADMIN__ || isExemptRoute()) return;
+      e.preventDefault();
+    };
+
     const handleKeyDown = (e) => {
-      if (window.location.hash === '#cata-beta' || window.location.hash === '#domus') return;
-      if ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 's', 'p'].includes(e.key.toLowerCase())) {
+      if (window.__OLA_IS_ADMIN__ || isExemptRoute()) return;
+      const key = (e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 's', 'p', 'u'].includes(key)) {
+        e.preventDefault();
+      }
+      if (key === 'printscreen') {
         e.preventDefault();
       }
     };
+
+    const handleClipboardBlock = (e) => {
+      if (window.__OLA_IS_ADMIN__ || isExemptRoute()) return;
+      e.preventDefault();
+    };
+
     const handleDragStart = (e) => {
-      if (e.target.tagName.toLowerCase() === 'img') e.preventDefault();
+      if (window.__OLA_IS_ADMIN__ || isExemptRoute()) return;
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'img' || tag === 'canvas' || tag === 'video') {
+        e.preventDefault();
+      }
     };
 
     const applyRestrictions = () => {
       document.addEventListener('contextmenu', handleContextMenu);
       document.addEventListener('keydown', handleKeyDown);
+      document.addEventListener('copy', handleClipboardBlock);
+      document.addEventListener('cut', handleClipboardBlock);
+      document.addEventListener('paste', handleClipboardBlock);
       document.addEventListener('dragstart', handleDragStart);
-      
+
       if (!document.getElementById('anti-theft-style')) {
         const style = document.createElement('style');
         style.id = 'anti-theft-style';
@@ -127,13 +155,33 @@ export default function App() {
             -moz-user-select: none;
             -ms-user-select: none;
             user-select: none;
+            -webkit-touch-callout: none;
           }
-          /* Allow selection inside input fields so users can still type/edit */
+          /* Allow typing cursor inside input fields without enabling copy/paste */
           input, textarea {
             -webkit-user-select: text;
             -moz-user-select: text;
             -ms-user-select: text;
             user-select: text;
+          }
+          @media print {
+            body * {
+              visibility: hidden !important;
+            }
+            body::before {
+              content: "OutLoud Language Academy — Proprietary Material. Printing is disabled.";
+              visibility: visible !important;
+              position: fixed;
+              inset: 0;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-family: Montserrat, sans-serif;
+              font-weight: 800;
+              font-size: 18px;
+              color: #1e2246;
+              background: #ffffff;
+            }
           }
         `;
         document.head.appendChild(style);
@@ -143,37 +191,84 @@ export default function App() {
     const removeRestrictions = () => {
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('copy', handleClipboardBlock);
+      document.removeEventListener('cut', handleClipboardBlock);
+      document.removeEventListener('paste', handleClipboardBlock);
       document.removeEventListener('dragstart', handleDragStart);
       const style = document.getElementById('anti-theft-style');
       if (style) style.remove();
     };
 
-    // 3. Determine if user is Admin and dynamically toggle restrictions
-    const enforceSecurityLevel = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      const role = session?.user?.app_metadata?.role?.toUpperCase();
-      
-      if (role === 'ADMIN' || role === 'GENERAL_MANAGER') {
-        removeRestrictions(); // Shields down for management
-      } else {
-        applyRestrictions();  // Shields up for public, students, and teachers
+    // 3. Resolve definitive role from BOTH profiles table & app_metadata
+    const enforceSecurityLevel = async (incomingSession = null) => {
+      const session =
+        incomingSession !== null
+          ? incomingSession
+          : (await supabase.auth.getSession()).data?.session || null;
+
+      if (!active) return;
+
+      if (!session?.user) {
+        window.__OLA_IS_ADMIN__ = false;
+        window.__OLA_WATERMARK_LINES__ = null;
+        setWatermarkUser(null);
+        applyRestrictions();
+        window.dispatchEvent(new Event('ola-security-change'));
+        return;
       }
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role, first_name, last_name, email')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      if (!active) return;
+
+      const resolvedRole = (
+        profile?.role ||
+        session.user.app_metadata?.role ||
+        ''
+      )
+        .trim()
+        .toUpperCase();
+
+      const isAdmin = resolvedRole === 'ADMIN' || resolvedRole === 'GENERAL_MANAGER';
+      window.__OLA_IS_ADMIN__ = isAdmin;
+
+      if (isAdmin) {
+        // Zero restrictions & zero watermark for Admin / General Manager
+        removeRestrictions();
+        window.__OLA_WATERMARK_LINES__ = null;
+        setWatermarkUser(null);
+      } else {
+        // Full prohibitions + traceable screenshot marker for Teachers & Students
+        applyRestrictions();
+        const fullName =
+          `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() ||
+          session.user.user_metadata?.full_name ||
+          session.user.email?.split('@')[0] ||
+          'OutLoud User';
+
+        setWatermarkUser({
+          id: session.user.id,
+          role: resolvedRole || 'USER',
+          fullName,
+          email: profile?.email || session.user.email || '',
+        });
+      }
+
+      window.dispatchEvent(new Event('ola-security-change'));
     };
 
-    // Run on initial load
     enforceSecurityLevel();
 
-    // Listen for login/logout to instantly switch protection modes
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      const role = session?.user?.app_metadata?.role?.toUpperCase();
-      if (role === 'ADMIN' || role === 'GENERAL_MANAGER') {
-        removeRestrictions();
-      } else {
-        applyRestrictions();
-      }
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      enforceSecurityLevel(session);
     });
 
     return () => {
+      active = false;
       removeRestrictions();
       authListener?.subscription.unsubscribe();
     };
@@ -286,6 +381,7 @@ export default function App() {
   return (
     <>
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      {watermarkUser && <SecurityWatermark user={watermarkUser} />}
 
       {(currentPage === 'home' || currentPage === 'login') && (
         <LandingPage
