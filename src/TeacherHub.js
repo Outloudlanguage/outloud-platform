@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from './SupabaseClient';
 import CommsHub from './components/CommsHub/CommsHub';
 import PdfSlideReader from './components/PdfSlideReader';
+import OutLoudVideoPlayer from './components/OutLoudVideoPlayer';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 
@@ -710,7 +711,7 @@ const TeacherRosterModal = ({ isOpen, onClose, teacherId }) => {
 };
 
 // ==========================================
-// 5. TEACHER PDF DECK READER (Isolated Single-Page Slide View)
+// 5. SAME-DAY TEACHING KIT READER (Closest 3 Lessons Today Only)
 // ==========================================
 const getLevelForUnit = (u) => {
   const n = Number(u) || 1;
@@ -722,56 +723,47 @@ const getLevelForUnit = (u) => {
   return 'C2';
 };
 
-const TeacherPdfViewerModal = ({ isOpen, type, onClose, defaultUnit }) => {
-  const [activeType, setActiveType] = useState(type || 'Manuals');
-  const [selectedLevel, setSelectedLevel] = useState(() => getLevelForUnit(defaultUnit));
-  const [selectedUnit, setSelectedUnit] = useState(defaultUnit || 1);
-  const [pdfUrl, setPdfUrl] = useState('');
-  const [loading, setLoading] = useState(false);
+const TeacherPdfViewerModal = ({
+  isOpen,
+  type,
+  onClose,
+  dailyKit = [],
+  loadingKit = false,
+  onPrepStart,
+  onVideoCompleted,
+}) => {
+  const [activeType, setActiveType] = useState(type || 'Video');
+  const [selectedSessionId, setSelectedSessionId] = useState(null);
 
-  // Sync incoming type & unit whenever modal opens
+  // Sync tab & default to closest upcoming / active class today
   useEffect(() => {
     if (!isOpen) return;
-    const unitNum = Number(defaultUnit) || 1;
-    setActiveType(type || 'Manuals');
-    setSelectedLevel(getLevelForUnit(unitNum));
-    setSelectedUnit(unitNum);
-  }, [isOpen, type, defaultUnit]);
+    setActiveType(type || 'Video');
+    if (dailyKit.length > 0) {
+      setSelectedSessionId((prev) =>
+        dailyKit.some((item) => item.session_id === prev) ? prev : dailyKit[0].session_id
+      );
+    } else {
+      setSelectedSessionId(null);
+    }
+  }, [isOpen, type, dailyKit]);
 
+  const activeSession =
+    dailyKit.find((item) => item.session_id === selectedSessionId) || dailyKit[0] || null;
+
+  // Log 10-min prep clock automatically when opening Manual for an upcoming class
   useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-
-    const fetchPdf = async () => {
-      setLoading(true);
-      const { data } = await supabase
-        .from('content_blueprints')
-        .select('blueprint_data')
-        .ilike('level', `${selectedLevel}%`)
-        .ilike('unit', `Unit ${selectedUnit}`)
-        .eq('content_type', activeType)
-        .maybeSingle();
-
-      if (!cancelled) {
-        setPdfUrl(data?.blueprint_data?.pdfUrl || '');
-        setLoading(false);
-      }
-    };
-
-    fetchPdf();
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, selectedLevel, selectedUnit, activeType]);
+    if (!isOpen || !activeSession) return;
+    if (activeType === 'Manuals' && !activeSession.prep_started_at && typeof onPrepStart === 'function') {
+      onPrepStart(activeSession.session_id, 'manual');
+    }
+  }, [isOpen, activeType, activeSession, onPrepStart]);
 
   if (!isOpen) return null;
 
-  const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-  const getUnitRange = (lvl) => {
-    const bounds = { A1: 12, A2: 24, B1: 36, B2: 48, C1: 70, C2: 92 }[lvl] || 12;
-    const start = { A1: 1, A2: 13, B1: 25, B2: 37, C1: 49, C2: 71 }[lvl] || 1;
-    return Array.from({ length: bounds - start + 1 }, (_, i) => start + i);
-  };
+  const selectedLevel = activeSession ? getLevelForUnit(activeSession.unit) : 'A1';
+  const activePdfUrl =
+    activeType === 'Manuals' ? activeSession?.manual_url : activeSession?.cue_cards_url;
 
   return (
     <div
@@ -783,103 +775,225 @@ const TeacherPdfViewerModal = ({ isOpen, type, onClose, defaultUnit }) => {
       style={window.__OLA_IS_ADMIN__ ? undefined : { WebkitTouchCallout: 'none' }}
     >
       <div className="ola-th-card-pearl ola-th-modal-pop relative w-full max-w-5xl rounded-none sm:rounded-[2.25rem] flex flex-col h-[100dvh] sm:h-[92vh] overflow-hidden">
-        {/* Compact Top Bar: Deck Toggle + Level/Unit Selectors + Close */}
+        {/* Top Bar: Material Tabs + Close */}
         <div className="px-3.5 sm:px-5 py-3 border-b border-[#626a9f]/15 flex flex-wrap items-center justify-between gap-2.5 bg-white/85 shrink-0">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {/* Instant Switch between Teacher Manual & Student Cue Cards */}
             <div className="flex bg-[#e8eaf7] p-1 rounded-full border border-white">
-              {['Manuals', 'Cue Cards'].map((tab) => (
-                <button
-                  type="button"
-                  key={tab}
-                  onClick={() => setActiveType(tab)}
-                  className={`px-3.5 py-1.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors ${
-                    activeType === tab
-                      ? 'bg-[#1e2246] text-[#ffc749] shadow-sm'
-                      : 'text-[#454d82] hover:text-[#1e2246]'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
+              {[
+                { id: 'Video', label: 'Lesson Video' },
+                { id: 'Manuals', label: 'Manuals' },
+                { id: 'Cue Cards', label: 'Cue Cards' },
+              ].map((tab) => {
+                const isTabActive = activeType === tab.id;
+                const needsVideo =
+                  tab.id === 'Video' &&
+                  activeSession?.lesson_video_url &&
+                  !activeSession?.video_watched_today;
+                const doneVideo =
+                  tab.id === 'Video' &&
+                  activeSession?.lesson_video_url &&
+                  activeSession?.video_watched_today;
+
+                return (
+                  <button
+                    type="button"
+                    key={tab.id}
+                    onClick={() => setActiveType(tab.id)}
+                    className={`px-3 sm:px-3.5 py-1.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                      isTabActive
+                        ? 'bg-[#1e2246] text-[#ffc749] shadow-sm'
+                        : 'text-[#454d82] hover:text-[#1e2246]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {doneVideo && <span className="text-[#16a37f]">✓</span>}
+                    {needsVideo && (
+                      <span className="w-2 h-2 rounded-full bg-[#ee665b] animate-pulse" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <select
-                value={selectedLevel}
-                onChange={(e) => {
-                  setSelectedLevel(e.target.value);
-                  setSelectedUnit(getUnitRange(e.target.value)[0]);
-                }}
-                className="bg-white border-2 border-[#dfe2f2] focus:border-[#1e2246] text-[#1e2246] text-xs font-extrabold uppercase rounded-full px-3 py-1.5 outline-none cursor-pointer"
-              >
-                {levels.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={selectedUnit}
-                onChange={(e) => setSelectedUnit(Number(e.target.value))}
-                className="bg-white border-2 border-[#dfe2f2] focus:border-[#1e2246] text-[#1e2246] text-xs font-extrabold uppercase rounded-full px-3 py-1.5 outline-none cursor-pointer"
-              >
-                {getUnitRange(selectedLevel).map((u) => (
-                  <option key={u} value={u}>
-                    Unit {u}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <span className="hidden md:inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest bg-[#fff3d1] text-[#1e2246] border border-[#ffc749] px-3 py-1 rounded-full">
+              Today&apos;s Closest {dailyKit.length} {dailyKit.length === 1 ? 'Lesson' : 'Lessons'}
+            </span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close material reader"
+            aria-label="Close teaching kit"
             className="w-9 h-9 bg-white hover:bg-[#ee665b] hover:text-white border-2 border-[#1e2246] text-[#1e2246] rounded-full font-bold flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             ✕
           </button>
         </div>
 
-        {/* Isolated Single-Page Deck Body */}
-        <div className="flex-1 min-h-0 p-2.5 sm:p-4 flex flex-col gap-2.5 bg-[#f4f6fc] overflow-hidden">
-          {CAPSTONE_UNITS.includes(Number(selectedUnit)) && (
-            <div className="w-full bg-gradient-to-r from-[#fff9e8] to-[#ffe69e] text-[#1e2246] px-4 py-2.5 rounded-2xl border-2 border-[#1e2246] shadow-sm flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <span className="font-extrabold uppercase tracking-wider text-[11px]">
-                Capstone Unit {selectedUnit}:
-              </span>
-              <span className="text-[11px] font-semibold text-[#3b4170] flex-1 min-w-[200px]">
-                Praise progress, review key concepts, and remind the student to contact Support for Level Renewal.
-              </span>
-            </div>
-          )}
+        {/* Today's Closest 3 Classes Selector Strip (Zero access to other units) */}
+        {dailyKit.length > 0 && (
+          <div className="px-3.5 sm:px-5 py-2.5 border-b border-[#626a9f]/15 bg-[#f7f8fd] flex items-center gap-2 overflow-x-auto ola-no-scrollbar shrink-0">
+            {dailyKit.map((item) => {
+              const isSelected = activeSession?.session_id === item.session_id;
+              const isLiveNow = String(item.status || '').toLowerCase() === 'in_progress';
+              const timeLabel = isLiveNow
+                ? 'LIVE NOW'
+                : new Date(item.scheduled_at).toLocaleTimeString('en-US', {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  });
+              const firstName = (item.student_name || 'Student').split(' ')[0];
 
-          {loading ? (
+              return (
+                <button
+                  type="button"
+                  key={item.session_id}
+                  onClick={() => setSelectedSessionId(item.session_id)}
+                  className={`px-3.5 py-2 rounded-2xl border-2 text-left transition-all cursor-pointer shrink-0 flex items-center gap-2 ${
+                    isSelected
+                      ? 'bg-[#1e2246] text-white border-[#1e2246] shadow-sm'
+                      : 'bg-white text-[#1e2246] border-[#dfe2f2] hover:border-[#626a9f]'
+                  }`}
+                >
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                      isLiveNow
+                        ? 'bg-[#ee665b] animate-pulse'
+                        : !item.lesson_video_url || item.video_watched_today
+                        ? 'bg-[#16a37f]'
+                        : 'bg-[#ffc749]'
+                    }`}
+                  />
+                  <div className="leading-tight">
+                    <span
+                      className={`text-[10.5px] font-extrabold uppercase tracking-wider block ${
+                        isSelected ? 'text-[#ffc749]' : 'text-[#1e2246]'
+                      }`}
+                    >
+                      {timeLabel} • U{item.unit}
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold block ${
+                        isSelected ? 'text-white/80' : 'text-[#4c5384]'
+                      }`}
+                    >
+                      {firstName}{' '}
+                      {item.lesson_video_url
+                        ? item.video_watched_today
+                          ? '• Video ✓'
+                          : '• Video Pending'
+                        : ''}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Protected Material Stage */}
+        <div className="flex-1 min-h-0 p-2.5 sm:p-4 flex flex-col gap-2.5 bg-[#f4f6fc] overflow-hidden">
+          {loadingKit ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3">
               <div className="w-9 h-9 border-4 border-[#626a9f] border-t-[#ffc749] rounded-full animate-spin" />
               <span className="text-[10.5px] font-extrabold uppercase tracking-widest text-[#454d82]">
-                Loading {activeType}...
+                Loading Today&apos;s Teaching Kit...
               </span>
             </div>
-          ) : pdfUrl ? (
-            <PdfSlideReader
-              url={pdfUrl}
-              badge={`${selectedLevel} • Unit ${selectedUnit}`}
-              title={activeType}
-              heightClass="flex-1 min-h-0"
-            />
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center text-[#626a9f] p-6">
-              <h3 className="font-extrabold uppercase tracking-widest text-sm text-[#1e2246]">
-                No Document Available
+          ) : !activeSession ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto p-6 gap-2">
+              <span className="px-3.5 py-1 rounded-full bg-[#1e2246] text-[#ffc749] text-[10px] font-extrabold uppercase tracking-widest mb-1">
+                Same-Day Security Lock
+              </span>
+              <h3 className="font-extrabold uppercase tracking-tight text-lg text-[#1e2246]">
+                No Upcoming Classes Today
               </h3>
-              <p className="text-xs font-medium mt-1">
-                There is no {activeType} uploaded for {selectedLevel} Unit {selectedUnit} yet.
+              <p className="text-xs sm:text-sm font-medium text-[#4c5384] leading-relaxed">
+                Lesson Videos, Teacher Manuals, and Cue Cards unlock automatically on the day of your shift for your 3 closest scheduled classes.
               </p>
             </div>
+          ) : activeType === 'Video' ? (
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 overflow-y-auto custom-scrollbar p-1 sm:p-3">
+              {activeSession.lesson_video_url ? (
+                <>
+                  <div
+                    className={`w-full max-w-4xl px-4 py-2.5 rounded-2xl border-2 flex flex-wrap items-center justify-between gap-2 ${
+                      activeSession.video_watched_today
+                        ? 'bg-[#e7faf3] border-[#16a37f] text-[#128063]'
+                        : 'bg-[#fff9e8] border-[#ffc749] text-[#1e2246]'
+                    }`}
+                  >
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider">
+                      {activeSession.video_watched_today
+                        ? `✓ Unit ${activeSession.unit} Video Completed Today (Valid All Day)`
+                        : `Mandatory Prep (~1.5 min) • Watch Full Video (Unit ${activeSession.unit})`}
+                    </span>
+                    <span className="text-[10.5px] font-semibold opacity-85">
+                      {activeSession.video_watched_today
+                        ? 'Cleared for all Unit ' + activeSession.unit + ' classes today.'
+                        : 'Included in your 10-min prep window • Skipping triggers a -3 min deduction.'}
+                    </span>
+                  </div>
+
+                  <div className="w-full max-w-4xl">
+                    <OutLoudVideoPlayer
+                      url={activeSession.lesson_video_url}
+                      title={`${selectedLevel} • Unit ${activeSession.unit} Lesson Video`}
+                      badge={activeSession.video_watched_today ? 'Watched ✓' : 'Required Prep'}
+                      strictPrep={!activeSession.video_watched_today}
+                      onFirstPlay={() =>
+                        typeof onPrepStart === 'function' &&
+                        onPrepStart(activeSession.session_id, 'video')
+                      }
+                      onEnded={() =>
+                        typeof onVideoCompleted === 'function' &&
+                        onVideoCompleted(activeSession.unit, activeSession.session_id)
+                      }
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="text-center text-[#626a9f] flex flex-col items-center p-6">
+                  <h3 className="font-extrabold uppercase tracking-widest text-sm text-[#1e2246]">
+                    No Lesson Video Uploaded
+                  </h3>
+                  <p className="text-xs font-medium mt-1">
+                    No video is attached to {selectedLevel} Unit {activeSession.unit} yet. You can proceed with the Manual.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {CAPSTONE_UNITS.includes(Number(activeSession.unit)) && (
+                <div className="w-full bg-gradient-to-r from-[#fff9e8] to-[#ffe69e] text-[#1e2246] px-4 py-2.5 rounded-2xl border-2 border-[#1e2246] shadow-sm flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <span className="font-extrabold uppercase tracking-wider text-[11px]">
+                    Capstone Unit {activeSession.unit}:
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#3b4170] flex-1 min-w-[200px]">
+                    Praise progress, review key concepts, and remind the student to contact Support for Level Renewal.
+                  </span>
+                </div>
+              )}
+
+              {activePdfUrl ? (
+                <PdfSlideReader
+                  url={activePdfUrl}
+                  badge={`${selectedLevel} • Unit ${activeSession.unit}`}
+                  title={activeType}
+                  heightClass="flex-1 min-h-0"
+                />
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center text-center text-[#626a9f] p-6">
+                  <h3 className="font-extrabold uppercase tracking-widest text-sm text-[#1e2246]">
+                    No Document Available
+                  </h3>
+                  <p className="text-xs font-medium mt-1">
+                    There is no {activeType} uploaded for {selectedLevel} Unit {activeSession.unit} yet.
+                  </p>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -944,8 +1058,9 @@ const TeacherMetricsModal = ({ isOpen, onClose, teacherId, teacherData }) => {
           let totalPunctuality = 0;
           standardClasses.forEach((c) => {
             const sched = new Date(c.scheduled_at);
-            const prepStart = c.prep_started_at
-              ? new Date(c.prep_started_at)
+            const earliestPrep = c.prep_started_at || c.prep_video_started_at;
+            const prepStart = earliestPrep
+              ? new Date(earliestPrep)
               : new Date(sched.getTime() - 10 * 60000);
             const actualStart = c.actual_start_at ? new Date(c.actual_start_at) : sched;
             const actualEnd = c.ended_at ? new Date(c.ended_at) : new Date(sched.getTime() + 45 * 60000);
@@ -954,6 +1069,8 @@ const TeacherMetricsModal = ({ isOpen, onClose, teacherId, teacherData }) => {
             let classMins = 60;
             const prepDiff = (sched - prepStart) / 60000;
             if (prepDiff < 10) classMins -= 10 - Math.max(0, prepDiff);
+            // Soft-gate compliance deduction if mandatory same-day Lesson Video was skipped
+            if (c.prep_video_bypassed) classMins -= 3;
             const startDelay = (actualStart - sched) / 60000;
             if (startDelay > 0) classMins -= startDelay;
             const endEarly = (new Date(sched.getTime() + 45 * 60000) - actualEnd) / 60000;
@@ -1092,7 +1209,7 @@ const TeacherMetricsModal = ({ isOpen, onClose, teacherId, teacherData }) => {
                 <>
                   <p>Your standard billable block is exactly 60 minutes, strictly segmented into three phases:</p>
                   <ul className="list-disc pl-5 space-y-2 text-[#1e2246]">
-                    <li><strong>Prep (10 mins max):</strong> Starts when you open your manual before class.</li>
+                    <li><strong>Prep (10 mins max — includes ~1.5 min Lesson Video):</strong> Starts when you open today&apos;s Lesson Video or Manual before class. Watching a unit&apos;s video counts for all sessions of that unit today (resets daily). Skipping it logs an automatic <strong>-3 min</strong> operational prep deduction.</li>
                     <li><strong>Live Class (45 mins max):</strong> Starts when you enter Jitsi. Ending early or joining late deducts minutes.</li>
                     <li><strong>Grading (5 mins max):</strong> Stops when you submit the final evaluation.</li>
                   </ul>
@@ -1385,8 +1502,11 @@ const TeacherHub = ({ onReturnHome }) => {
   const [latestForumPost, setLatestForumPost] = useState(null);
 
   const [commsHubSection, setCommsHubSection] = useState(null); // null | 'notices' | 'chat' | 'forum'
-  const [pdfViewerConfig, setPdfViewerConfig] = useState({ isOpen: false, type: 'Manuals' });
+  const [pdfViewerConfig, setPdfViewerConfig] = useState({ isOpen: false, type: 'Video' });
   const [activeJitsiSession, setActiveJitsiSession] = useState(null);
+  const [dailyKit, setDailyKit] = useState([]);
+  const [loadingDailyKit, setLoadingDailyKit] = useState(false);
+  const [softGateSession, setSoftGateSession] = useState(null);
 
   // ANTI-PIRACY: Global Right-Click Lock for Teachers (Always bypassed for Admin)
   useEffect(() => {
@@ -1498,6 +1618,13 @@ const TeacherHub = ({ onReturnHome }) => {
         .order('created_at', { ascending: false })
         .limit(1);
       if (forumData && forumData.length > 0) setLatestForumPost(forumData[0]);
+
+      // 6. Same-day closest 3 classes Teaching Kit (Videos, Manuals, Cue Cards)
+      setLoadingDailyKit(true);
+      const { data: kitData, error: kitErr } = await supabase.rpc('get_teacher_daily_kit');
+      if (kitErr) console.error('Daily Kit RPC Error:', kitErr);
+      setDailyKit(Array.isArray(kitData) ? kitData : []);
+      setLoadingDailyKit(false);
     } catch (err) {
       console.error('Critical Dashboard Error:', err);
     } finally {
@@ -1509,13 +1636,104 @@ const TeacherHub = ({ onReturnHome }) => {
     fetchTeacherDashboard();
   }, [fetchTeacherDashboard]);
 
+  const handlePrepStart = useCallback(async (sessionId, source = 'manual') => {
+    if (!sessionId) return;
+    const { data, error } = await supabase.rpc('log_teacher_prep_start', {
+      p_session_id: sessionId,
+      p_source: source,
+    });
+    if (error || !data?.ok) return;
+
+    const prepTs = data.prep_started_at || new Date().toISOString();
+    const vidTs = data.prep_video_started_at || null;
+
+    setDailyKit((prev) =>
+      prev.map((item) =>
+        item.session_id === sessionId
+          ? {
+              ...item,
+              prep_started_at: item.prep_started_at || prepTs,
+              prep_video_started_at: item.prep_video_started_at || vidTs,
+            }
+          : item
+      )
+    );
+    setNextClass((prev) =>
+      prev && prev.id === sessionId
+        ? { ...prev, prep_started_at: prev.prep_started_at || prepTs }
+        : prev
+    );
+  }, []);
+
+  const handleVideoCompleted = useCallback(async (unitNum, sessionId) => {
+    if (!unitNum) return;
+    const { data, error } = await supabase.rpc('complete_teacher_prep_video', {
+      p_unit: Number(unitNum),
+      p_session_id: sessionId || null,
+    });
+    if (error || !data?.ok) return;
+
+    const watchedAt = data.watched_at || new Date().toISOString();
+    // Same-day credit: immediately mark ALL today's classes for this unit as watched
+    setDailyKit((prev) =>
+      prev.map((item) =>
+        Number(item.unit) === Number(unitNum)
+          ? {
+              ...item,
+              video_watched_today: true,
+              prep_video_watched_at: item.prep_video_watched_at || watchedAt,
+              prep_started_at: item.prep_started_at || watchedAt,
+            }
+          : item
+      )
+    );
+    setNextClass((prev) =>
+      prev && Number(prev.unit) === Number(unitNum)
+        ? { ...prev, prep_started_at: prev.prep_started_at || watchedAt }
+        : prev
+    );
+  }, []);
+
+  const launchLiveClass = async (targetSession, bypassedVideo = false) => {
+    if (!targetSession) return;
+    setIsLaunching(true);
+    const nowIso = new Date().toISOString();
+    const kitMatch = dailyKit.find((k) => k.session_id === targetSession.id);
+
+    const payload = {
+      status: 'in_progress',
+      last_ping_at: nowIso,
+      prep_video_bypassed: Boolean(bypassedVideo),
+    };
+    if (!targetSession.actual_start_at) {
+      payload.actual_start_at = nowIso;
+    }
+    if (kitMatch?.video_watched_today && !kitMatch?.prep_video_watched_at) {
+      payload.prep_video_watched_at = nowIso;
+    }
+
+    const { error } = await supabase.from('live_sessions').update(payload).eq('id', targetSession.id);
+    setIsLaunching(false);
+
+    if (error) {
+      alert('Database Error: Could not start the class. ' + error.message);
+      return;
+    }
+
+    setSoftGateSession(null);
+    setActiveJitsiSession(targetSession);
+  };
+
   const handleAction = async (actionType) => {
+    if (actionType === 'Video') {
+      setPdfViewerConfig({ isOpen: true, type: 'Video' });
+      return;
+    }
+
     if (actionType === 'Manual') {
       setPdfViewerConfig({ isOpen: true, type: 'Manuals' });
       if (nextClass && !nextClass.prep_started_at && !nextClass.actual_start_at) {
-        const prepTime = new Date().toISOString();
-        await supabase.from('live_sessions').update({ prep_started_at: prepTime }).eq('id', nextClass.id);
-        setNextClass((prev) => ({ ...prev, prep_started_at: prepTime }));
+        handlePrepStart(nextClass.id, 'manual');
       }
       return;
     }
@@ -1546,24 +1764,18 @@ const TeacherHub = ({ onReturnHome }) => {
     }
 
     if (actionType === 'Live' && nextClass) {
-      setIsLaunching(true);
-      const payload = {
-        status: 'in_progress',
-        last_ping_at: new Date().toISOString(),
-      };
-      if (!nextClass.actual_start_at) {
-        payload.actual_start_at = new Date().toISOString();
-      }
+      const kitMatch = dailyKit.find((k) => k.session_id === nextClass.id);
+      const needsVideoWatch =
+        Boolean(kitMatch?.lesson_video_url) &&
+        !kitMatch?.video_watched_today &&
+        !(typeof window !== 'undefined' && window.__OLA_IS_ADMIN__);
 
-      const { error } = await supabase.from('live_sessions').update(payload).eq('id', nextClass.id);
-      setIsLaunching(false);
-
-      if (error) {
-        alert('Database Error: Could not start the class. ' + error.message);
+      if (needsVideoWatch) {
+        setSoftGateSession(nextClass);
         return;
       }
 
-      setActiveJitsiSession(nextClass);
+      await launchLiveClass(nextClass, false);
     }
   };
 
@@ -1575,6 +1787,7 @@ const TeacherHub = ({ onReturnHome }) => {
     }
     setNextClass(null);
     setIsEvalModalOpen(true);
+    fetchTeacherDashboard();
   };
 
   const removeEvaluatedClass = (classId) =>
@@ -1599,6 +1812,10 @@ const TeacherHub = ({ onReturnHome }) => {
   const ringRadius = 44;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference - (payrollPct / 100) * ringCircumference;
+
+  const nextClassKit = nextClass
+    ? dailyKit.find((k) => k.session_id === nextClass.id) || null
+    : dailyKit[0] || null;
 
   const filteredAnnouncements = activeCategory
     ? announcements.filter((a) => a.category === activeCategory)
@@ -1806,13 +2023,26 @@ const TeacherHub = ({ onReturnHome }) => {
                 Grade Now ({pendingEvaluations.length}) →
               </button>
             )}
+            {nextClass && nextClassKit?.lesson_video_url && (
+              <button
+                type="button"
+                onClick={() => handleAction('Video')}
+                className={`flex-1 lg:flex-none px-4 py-2.5 rounded-full font-extrabold text-[11px] uppercase tracking-widest cursor-pointer transition-all ${
+                  nextClassKit.video_watched_today
+                    ? 'bg-[#16a37f] text-white'
+                    : 'bg-[#ffc749] hover:bg-[#ffd66b] text-[#1e2246]'
+                }`}
+              >
+                {nextClassKit.video_watched_today ? 'Prep Video ✓' : 'Watch Video (~1.5m)'}
+              </button>
+            )}
             {nextClass && (
               <button
                 type="button"
                 onClick={() => handleAction('Manual')}
                 className="flex-1 lg:flex-none px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] uppercase tracking-widest cursor-pointer"
               >
-                {nextClass.prep_started_at ? 'Prep Active ✓' : 'Start Prep (Manual)'}
+                {nextClass.prep_started_at ? 'Prep Active ✓' : 'Open Manual'}
               </button>
             )}
           </div>
@@ -1894,30 +2124,37 @@ const TeacherHub = ({ onReturnHome }) => {
 
             <div className="relative z-10 flex-1">
               <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest bg-white/20 text-white border border-white/30 px-3 py-1 rounded-full mb-2.5">
-                Prep &amp; Live Materials
+                Today&apos;s 3 Closest Classes ({dailyKit.length})
               </span>
               <h2 className="text-2xl font-extrabold text-white uppercase tracking-tight mb-1.5">
                 Teaching Kit
               </h2>
               <p className="text-xs sm:text-sm text-white/85 font-medium leading-relaxed">
-                Abre los manuales oficiales (activa tu reloj de preparación de 10 min) y tus Cue Cards interactivas.
+                Mira el video obligatorio (~1.5 min), revisa tu manual (bloque de 10 min) y abre tus Cue Cards de hoy.
               </p>
             </div>
 
-            <div className="relative z-10 flex gap-2.5 pt-4 mt-4 border-t border-white/15">
+            <div className="relative z-10 flex gap-2 pt-4 mt-4 border-t border-white/15">
+              <button
+                type="button"
+                onClick={() => handleAction('Video')}
+                className="flex-1 py-2.5 px-2.5 rounded-full bg-[#ffc749] hover:bg-[#ffd66b] text-[#1e2246] border-2 border-[#1e2246] font-extrabold text-[10.5px] uppercase tracking-wider cursor-pointer transition-transform active:scale-95"
+              >
+                {nextClassKit?.video_watched_today ? 'Video ✓' : 'Video'}
+              </button>
               <button
                 type="button"
                 onClick={() => handleAction('Manual')}
-                className="flex-1 py-2.5 px-3 rounded-full bg-[#ffc749] hover:bg-[#ffd66b] text-[#1e2246] border-2 border-[#1e2246] font-extrabold text-[11px] uppercase tracking-wider cursor-pointer transition-transform active:scale-95"
+                className="flex-1 py-2.5 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/35 font-extrabold text-[10.5px] uppercase tracking-wider cursor-pointer transition-colors"
               >
                 Manuals
               </button>
               <button
                 type="button"
                 onClick={() => handleAction('Tools')}
-                className="flex-1 py-2.5 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/35 font-extrabold text-[11px] uppercase tracking-wider cursor-pointer transition-colors"
+                className="flex-1 py-2.5 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/35 font-extrabold text-[10.5px] uppercase tracking-wider cursor-pointer transition-colors"
               >
-                Cue Cards
+                Cards
               </button>
             </div>
           </div>
@@ -2317,8 +2554,66 @@ const TeacherHub = ({ onReturnHome }) => {
         isOpen={pdfViewerConfig.isOpen}
         type={pdfViewerConfig.type}
         onClose={() => setPdfViewerConfig((prev) => ({ ...prev, isOpen: false }))}
-        defaultUnit={nextClass?.unit || 1}
+        dailyKit={dailyKit}
+        loadingKit={loadingDailyKit}
+        onPrepStart={handlePrepStart}
+        onVideoCompleted={handleVideoCompleted}
       />
+
+      {/* SOFT GATE WARNING MODAL: Mandatory Same-Day Lesson Video Check */}
+      {softGateSession && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && setSoftGateSession(null)}
+          className="fixed inset-0 z-[750] flex items-center justify-center p-4 bg-[#1e2246]/65 backdrop-blur-xl font-montserrat"
+        >
+          <div className="ola-th-card-pearl ola-th-modal-pop rounded-[2.25rem] p-6 sm:p-7 max-w-md w-full border-2 border-[#ffc749] flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-block px-3 py-1 rounded-full bg-[#fff2f1] text-[#c93f34] border border-[#ee665b]/40 text-[9.5px] font-extrabold uppercase tracking-widest mb-1.5">
+                  Prep Video Pending • Unit {softGateSession.unit}
+                </span>
+                <h3 className="text-xl font-extrabold text-[#1e2246] tracking-tight">
+                  Watch Lesson Video First?
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSoftGateSession(null)}
+                className="w-8 h-8 rounded-full bg-white border-2 border-[#1e2246] text-[#1e2246] font-bold cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm font-medium text-[#3b4170] leading-relaxed">
+              You haven&apos;t completed today&apos;s mandatory Lesson Video (~1.5 min) for{' '}
+              <strong className="text-[#1e2246]">Unit {softGateSession.unit}</strong>. You can still enter the live room so your student isn&apos;t left waiting, but an automatic{' '}
+              <strong className="text-[#c93f34]">-3 min operational prep deduction</strong> will be logged on this session.
+            </p>
+
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSoftGateSession(null);
+                  setPdfViewerConfig({ isOpen: true, type: 'Video' });
+                }}
+                className="ola-th-btn-yellow w-full py-3.5 rounded-full text-xs font-extrabold uppercase tracking-widest cursor-pointer"
+              >
+                Watch Prep Video Now (~1.5m) →
+              </button>
+              <button
+                type="button"
+                disabled={isLaunching}
+                onClick={() => launchLiveClass(softGateSession, true)}
+                className="w-full py-3 rounded-full bg-[#fff2f1] hover:bg-[#ee665b] text-[#c93f34] hover:text-white border-2 border-[#ee665b] text-[11px] font-extrabold uppercase tracking-widest cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {isLaunching ? 'Launching...' : 'Enter Class Anyway (-3 Min Deduction)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <TeacherMetricsModal
         isOpen={isMetricsOpen}

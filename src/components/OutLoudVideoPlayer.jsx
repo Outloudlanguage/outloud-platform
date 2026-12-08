@@ -47,13 +47,19 @@ export default function OutLoudVideoPlayer({
   badge = '',
   poster = '',
   onEnded,
+  onFirstPlay,
+  strictPrep = false,
 }) {
   const resolvedUrl = extractEmbedUrl(url);
   const directVideo = isDirectVideoUrl(resolvedUrl);
+  const isStrict = Boolean(strictPrep && !(typeof window !== 'undefined' && window.__OLA_IS_ADMIN__));
 
   const containerRef = useRef(null);
   const videoRef = useRef(null);
   const hideTimerRef = useRef(null);
+  const maxWatchedRef = useRef(0);
+  const completedFiredRef = useRef(false);
+  const firstPlayFiredRef = useRef(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
@@ -79,7 +85,28 @@ export default function OutLoudVideoPlayer({
     setPlaybackRate(1);
     setShowControls(true);
     setVideoError('');
+    maxWatchedRef.current = 0;
+    completedFiredRef.current = false;
+    firstPlayFiredRef.current = false;
   }, [resolvedUrl]);
+
+  // Listen for iframe player completion (Cloudflare Stream / Bunny embeds)
+  useEffect(() => {
+    if (directVideo || typeof onEnded !== 'function') return undefined;
+    const onMsg = (e) => {
+      try {
+        const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (data && (data.event === 'ended' || data.type === 'ended' || data.event === 'videoEnded')) {
+          if (!completedFiredRef.current) {
+            completedFiredRef.current = true;
+            onEnded();
+          }
+        }
+      } catch (_err) {}
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [directVideo, onEnded]);
 
   // Sync Fullscreen state across Chrome & Safari
   useEffect(() => {
@@ -133,17 +160,20 @@ export default function OutLoudVideoPlayer({
     (delta) => {
       const v = videoRef.current;
       if (!v || !Number.isFinite(v.duration)) return;
-      v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
+      const maxAllowed = isStrict ? Math.min(v.duration, maxWatchedRef.current) : v.duration;
+      const target = v.currentTime + delta;
+      v.currentTime = Math.max(0, Math.min(delta > 0 ? maxAllowed : v.duration, target));
       setCurrentTime(v.currentTime);
       scheduleHideControls();
     },
-    [scheduleHideControls]
+    [scheduleHideControls, isStrict]
   );
 
   const handleSeek = (e) => {
     const v = videoRef.current;
-    const nextTime = parseFloat(e.target.value);
-    if (!v || Number.isNaN(nextTime)) return;
+    const rawTime = parseFloat(e.target.value);
+    if (!v || Number.isNaN(rawTime)) return;
+    const nextTime = isStrict ? Math.min(rawTime, maxWatchedRef.current) : rawTime;
     v.currentTime = nextTime;
     setCurrentTime(nextTime);
     scheduleHideControls();
@@ -172,6 +202,7 @@ export default function OutLoudVideoPlayer({
   };
 
   const cycleSpeed = () => {
+    if (isStrict) return;
     const v = videoRef.current;
     if (!v) return;
     const idx = SPEED_OPTIONS.indexOf(playbackRate);
@@ -286,16 +317,39 @@ export default function OutLoudVideoPlayer({
           setIsPlaying(true);
           setHasStarted(true);
           setVideoError('');
+          if (isStrict && videoRef.current && videoRef.current.playbackRate !== 1) {
+            videoRef.current.playbackRate = 1;
+            setPlaybackRate(1);
+          }
+          if (!firstPlayFiredRef.current && typeof onFirstPlay === 'function') {
+            firstPlayFiredRef.current = true;
+            onFirstPlay();
+          }
           scheduleHideControls();
         }}
         onPause={() => {
           setIsPlaying(false);
           setShowControls(true);
         }}
+        onRateChange={(e) => {
+          if (isStrict && e.currentTarget.playbackRate !== 1) {
+            e.currentTarget.playbackRate = 1;
+            setPlaybackRate(1);
+          }
+        }}
+        onSeeking={(e) => {
+          const v = e.currentTarget;
+          if (isStrict && v.currentTime > maxWatchedRef.current + 0.5) {
+            v.currentTime = maxWatchedRef.current;
+          }
+        }}
         onEnded={() => {
           setIsPlaying(false);
           setShowControls(true);
-          if (typeof onEnded === 'function') onEnded();
+          if (!completedFiredRef.current && typeof onEnded === 'function') {
+            completedFiredRef.current = true;
+            onEnded();
+          }
         }}
         onWaiting={() => setIsBuffering(true)}
         onPlaying={() => setIsBuffering(false)}
@@ -305,6 +359,17 @@ export default function OutLoudVideoPlayer({
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
+          if (isStrict) {
+            if (v.currentTime <= maxWatchedRef.current + 1.5) {
+              maxWatchedRef.current = Math.max(maxWatchedRef.current, v.currentTime);
+            } else {
+              v.currentTime = maxWatchedRef.current;
+            }
+            if (v.duration > 0 && maxWatchedRef.current >= v.duration * 0.96 && !completedFiredRef.current) {
+              completedFiredRef.current = true;
+              if (typeof onEnded === 'function') onEnded();
+            }
+          }
           setCurrentTime(v.currentTime || 0);
           if (v.buffered && v.buffered.length > 0) {
             setBufferedEnd(v.buffered.end(v.buffered.length - 1));
@@ -468,14 +533,16 @@ export default function OutLoudVideoPlayer({
                 >
                   -10s
                 </button>
-                <button
-                  type="button"
-                  onClick={() => skipBy(10)}
-                  title="Forward 10 seconds"
-                  className="hidden sm:inline-flex items-center px-2 h-8 rounded-full bg-white/12 hover:bg-white/25 text-[10px] font-extrabold tracking-wide cursor-pointer transition-colors"
-                >
-                  +10s
-                </button>
+                {!isStrict && (
+                  <button
+                    type="button"
+                    onClick={() => skipBy(10)}
+                    title="Forward 10 seconds"
+                    className="hidden sm:inline-flex items-center px-2 h-8 rounded-full bg-white/12 hover:bg-white/25 text-[10px] font-extrabold tracking-wide cursor-pointer transition-colors"
+                  >
+                    +10s
+                  </button>
+                )}
 
                 {/* Time Readout */}
                 <span className="text-[10.5px] sm:text-xs font-bold tabular-nums text-white/90 pl-1">
@@ -484,19 +551,28 @@ export default function OutLoudVideoPlayer({
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2">
-                {/* Playback Speed Pill (0.75x / 1x / 1.25x for English Learners) */}
-                <button
-                  type="button"
-                  onClick={cycleSpeed}
-                  title="Change playback speed"
-                  className={`px-2.5 h-8 rounded-full text-[10.5px] font-extrabold tracking-wider cursor-pointer transition-colors border ${
-                    playbackRate !== 1
-                      ? 'bg-[#ffc749] text-[#1e2246] border-[#1e2246]'
-                      : 'bg-white/12 hover:bg-white/25 text-white border-white/15'
-                  }`}
-                >
-                  {playbackRate}x
-                </button>
+                {/* Playback Speed Pill (Locked to 1x during mandatory first-watch prep) */}
+                {isStrict ? (
+                  <span
+                    title="Locked to 1x during required prep watch"
+                    className="px-2.5 h-8 rounded-full text-[10px] font-extrabold tracking-wider inline-flex items-center bg-[#ffc749]/20 text-[#ffc749] border border-[#ffc749]/40"
+                  >
+                    1x Lock
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={cycleSpeed}
+                    title="Change playback speed"
+                    className={`px-2.5 h-8 rounded-full text-[10.5px] font-extrabold tracking-wider cursor-pointer transition-colors border ${
+                      playbackRate !== 1
+                        ? 'bg-[#ffc749] text-[#1e2246] border-[#1e2246]'
+                        : 'bg-white/12 hover:bg-white/25 text-white border-white/15'
+                    }`}
+                  >
+                    {playbackRate}x
+                  </button>
+                )}
 
                 {/* Mute + Desktop Volume */}
                 <div className="flex items-center gap-1.5">
