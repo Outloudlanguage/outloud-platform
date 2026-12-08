@@ -32,6 +32,9 @@ import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } fro
 
 
 
+// Stable fallback object so open Studio modals never wipe inputs on background re-renders
+const EMPTY_MODAL_DATA = {};
+
 // Ensures legacy dark-mode white inline text stays readable on light Studio cards
 const normalizeLightHtml = (html) => {
   if (!html || typeof html !== 'string') return '';
@@ -2048,7 +2051,10 @@ const AdminHub = () => {
         .order('scheduled_at', { ascending: true })
         .limit(5);
 
-      setUpcomingActivities(activities || []);
+      const nextActivities = activities || [];
+      setUpcomingActivities((prev) =>
+        JSON.stringify(prev) === JSON.stringify(nextActivities) ? prev : nextActivities
+      );
 
       if (activities) {
         const now = new Date().getTime();
@@ -5608,11 +5614,11 @@ const AdminHub = () => {
       )}
 
       {/* ==========================================
-          5. ALL 9 PRESERVED BUILDER MODALS
+5. ALL 9 PRESERVED BUILDER MODALS
       ========================================== */}
       <FillInTheBlankModal
         isOpen={activeModal === 'fill_in_the_blank'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('fill_in_the_blank', d)}
         onCancel={() => {
           setActiveModal(null);
@@ -5621,7 +5627,7 @@ const AdminHub = () => {
       />
       <ShapeConfigModal
         isOpen={activeModal === 'shape'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('shape', d)}
         onCancel={() => {
           setActiveModal(null);
@@ -5630,7 +5636,7 @@ const AdminHub = () => {
       />
       <DragAndDropModal
         isOpen={activeModal === 'drag_and_drop'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('drag_and_drop', d)}
         onCancel={() => {
           setActiveModal(null);
@@ -5639,7 +5645,7 @@ const AdminHub = () => {
       />
       <ShortAnswerModal
         isOpen={activeModal === 'short_answer'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('short_answer', d)}
         onCancel={() => {
           setActiveModal(null);
@@ -5648,7 +5654,7 @@ const AdminHub = () => {
       />
       <MultipleSelectionModal
         isOpen={activeModal === 'multiple_selection'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('multiple_selection', d)}
         onCancel={() => {
           setActiveModal(null);
@@ -5657,7 +5663,7 @@ const AdminHub = () => {
       />
       <SliderBarModal
         isOpen={activeModal === 'slider_bar'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('slider_bar', d)}
         onCancel={() => {
           setActiveModal(null);
@@ -5666,7 +5672,7 @@ const AdminHub = () => {
       />
       <CrosswordModal
         isOpen={activeModal === 'crossword'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('crossword', { ...d, ...generateCrosswordLayout(d.items) })}
         onCancel={() => {
           setActiveModal(null);
@@ -5675,7 +5681,7 @@ const AdminHub = () => {
       />
       <WordSearchModal
         isOpen={activeModal === 'word_search'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('word_search', { ...d, ...generateWordSearchGrid(d.words) })}
         onCancel={() => {
           setActiveModal(null);
@@ -5684,7 +5690,7 @@ const AdminHub = () => {
       />
       <NavButtonModal
         isOpen={activeModal === 'nav_button'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         onSave={(d) => handleSaveModal('nav_button', d)}
         onCancel={() => {
           setActiveModal(null);
@@ -5693,7 +5699,7 @@ const AdminHub = () => {
       />
       <VocabCardsModal
         isOpen={activeModal === 'vocab_cards'}
-        initialData={editingElementId ? canvasElements.find((e) => e.id === editingElementId)?.data : {}}
+        initialData={(editingElementId && canvasElements.find((e) => e.id === editingElementId)?.data) || EMPTY_MODAL_DATA}
         studioType={contentType}
         onSave={(d) => handleSaveModal('vocab_cards', d)}
         onClose={() => {
