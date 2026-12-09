@@ -429,6 +429,9 @@ export default function DomusApp() {
           <span>CASA ROQUEDAL · GESTIÓN DOMÉSTICA</span>
         </div>
       </div>
+      {/* ==========================================
+          SPLASH SCREEN PAUSADO Y ELEGANTE (2.8s)
+          ========================================== */}
 
       {/* ==========================================
           FONDO PASTEL DINÁMICO EN MOVIMIENTO VISIBLE
