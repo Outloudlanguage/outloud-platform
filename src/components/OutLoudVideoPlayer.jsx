@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { OutLoudIcon } from './OutLoudBrand';
+import SecurityWatermark from './SecurityWatermark';
 
 const SPEED_OPTIONS = [0.75, 1, 1.25];
 
@@ -49,6 +50,7 @@ export default function OutLoudVideoPlayer({
   onEnded,
   onFirstPlay,
   strictPrep = false,
+  showWatermark = true,
 }) {
   const resolvedUrl = extractEmbedUrl(url);
   const directVideo = isDirectVideoUrl(resolvedUrl);
@@ -275,6 +277,7 @@ export default function OutLoudVideoPlayer({
           allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
           allowFullScreen
         />
+        {showWatermark && <SecurityWatermark scoped tone="dark" />}
       </div>
     );
   }
@@ -381,6 +384,9 @@ export default function OutLoudVideoPlayer({
         }}
         className="w-full h-full object-contain bg-[#141733] cursor-pointer"
       />
+
+      {/* Ultra-faint forensic watermark inside Lesson Videos & Fullscreen */}
+      {(showWatermark || isFullscreen) && <SecurityWatermark scoped tone="dark" />}
 
       {/* Top Brand Pill (fades cleanly while watching) */}
       <div

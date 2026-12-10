@@ -58,12 +58,29 @@ export function buildWatermarkLines(user, timestamp, device) {
   ];
 }
 
-export default function SecurityWatermark({ user }) {
+export default function SecurityWatermark({ user = null, scoped = false, tone = 'light' }) {
+  const [resolvedUser, setResolvedUser] = useState(() =>
+    user || (typeof window !== 'undefined' ? window.__OLA_WATERMARK_USER__ || null : null)
+  );
+  const [isAdmin, setIsAdmin] = useState(() =>
+    typeof window !== 'undefined' ? Boolean(window.__OLA_IS_ADMIN__) : false
+  );
   const [timestamp, setTimestamp] = useState(() => formatWatermarkTimestamp());
   const [device] = useState(() => getDeviceSignature());
   const [svgDataUrl, setSvgDataUrl] = useState('');
   const [restoreTick, setRestoreTick] = useState(0);
   const overlayRef = useRef(null);
+
+  // Sync with auth / role updates
+  useEffect(() => {
+    const syncIdentity = () => {
+      setIsAdmin(Boolean(window.__OLA_IS_ADMIN__));
+      setResolvedUser(user || window.__OLA_WATERMARK_USER__ || null);
+    };
+    syncIdentity();
+    window.addEventListener('ola-security-change', syncIdentity);
+    return () => window.removeEventListener('ola-security-change', syncIdentity);
+  }, [user]);
 
   // Keep timestamp fresh every 30 seconds
   useEffect(() => {
@@ -73,17 +90,14 @@ export default function SecurityWatermark({ user }) {
     return () => clearInterval(interval);
   }, []);
 
-  // Build tiled diagonal SVG + expose lines globally so PdfSlideReader stamps canvas pixels too
+  // Build ultra-faint, wide-spaced diagonal forensic tile (no distracting white outline)
   useEffect(() => {
-    if (!user || window.__OLA_IS_ADMIN__) {
-      window.__OLA_WATERMARK_LINES__ = null;
+    if (!resolvedUser || isAdmin) {
       setSvgDataUrl('');
       return;
     }
 
-    const lines = buildWatermarkLines(user, timestamp, device);
-    window.__OLA_WATERMARK_LINES__ = lines;
-
+    const lines = buildWatermarkLines(resolvedUser, timestamp, device);
     const escapeXml = (str) =>
       String(str)
         .replace(/&/g, '&amp;')
@@ -93,24 +107,28 @@ export default function SecurityWatermark({ user }) {
         .replace(/'/g, '&apos;');
 
     const [line1, line2, line3] = lines.map(escapeXml);
+    const fill1 = tone === 'dark' ? 'rgba(255, 255, 255, 0.045)' : 'rgba(30, 34, 70, 0.038)';
+    const fill2 = tone === 'dark' ? 'rgba(255, 255, 255, 0.040)' : 'rgba(30, 34, 70, 0.034)';
+    const fill3 = tone === 'dark' ? 'rgba(255, 255, 255, 0.036)' : 'rgba(30, 34, 70, 0.030)';
 
     const svg = `
-      <svg xmlns="http://www.w3.org/2000/svg" width="380" height="230" viewBox="0 0 380 230">
-        <g transform="rotate(-24 190 115)" font-family="Montserrat, Arial, sans-serif" font-weight="700" text-anchor="middle">
-          <text x="190" y="96" font-size="11.5" fill="rgba(30, 34, 70, 0.11)" stroke="rgba(255, 255, 255, 0.22)" stroke-width="0.6" paint-order="stroke">${line1}</text>
-          <text x="190" y="113" font-size="10.5" fill="rgba(30, 34, 70, 0.10)" stroke="rgba(255, 255, 255, 0.20)" stroke-width="0.5" paint-order="stroke">${line2}</text>
-          <text x="190" y="129" font-size="9.5" fill="rgba(30, 34, 70, 0.095)" stroke="rgba(255, 255, 255, 0.18)" stroke-width="0.5" paint-order="stroke">${line3}</text>
+      <svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">
+        <g transform="rotate(-24 240 150)" font-family="Montserrat, Arial, sans-serif" font-weight="600" text-anchor="middle">
+          <text x="240" y="135" font-size="9.5" fill="${fill1}">${line1}</text>
+          <text x="240" y="149" font-size="8.5" fill="${fill2}">${line2}</text>
+          <text x="240" y="162" font-size="8" fill="${fill3}">${line3}</text>
         </g>
       </svg>
     `.trim();
 
     setSvgDataUrl(`url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`);
-  }, [user, timestamp, device]);
+  }, [resolvedUser, isAdmin, timestamp, device, tone]);
 
   // Self-healing guard if someone hides or removes the node via DevTools
   useEffect(() => {
-    if (!user || window.__OLA_IS_ADMIN__ || typeof MutationObserver === 'undefined') return undefined;
+    if (!resolvedUser || isAdmin || typeof MutationObserver === 'undefined') return undefined;
 
+    const targetRoot = overlayRef.current?.parentElement || document.body;
     const observer = new MutationObserver(() => {
       const el = overlayRef.current;
       if (!el || !document.body.contains(el)) {
@@ -129,7 +147,7 @@ export default function SecurityWatermark({ user }) {
       }
     });
 
-    observer.observe(document.body, {
+    observer.observe(targetRoot, {
       childList: true,
       subtree: true,
       attributes: true,
@@ -137,9 +155,9 @@ export default function SecurityWatermark({ user }) {
     });
 
     return () => observer.disconnect();
-  }, [user, restoreTick]);
+  }, [resolvedUser, isAdmin, restoreTick]);
 
-  if (!user || window.__OLA_IS_ADMIN__ || !svgDataUrl) return null;
+  if (!resolvedUser || isAdmin || !svgDataUrl) return null;
 
   return (
     <div
@@ -148,15 +166,15 @@ export default function SecurityWatermark({ user }) {
       aria-hidden="true"
       data-ola-guard="true"
       style={{
-        position: 'fixed',
+        position: scoped ? 'absolute' : 'fixed',
         inset: 0,
-        zIndex: 99998,
+        zIndex: scoped ? 25 : 99998,
         pointerEvents: 'none',
         userSelect: 'none',
         WebkitUserSelect: 'none',
         backgroundImage: svgDataUrl,
         backgroundRepeat: 'repeat',
-        backgroundSize: '380px 230px',
+        backgroundSize: '480px 300px',
         opacity: 1,
         display: 'block',
         visibility: 'visible',

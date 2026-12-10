@@ -3,6 +3,7 @@ import { supabase } from './SupabaseClient';
 import RecordCompareActivity from './RecordCompareActivity';
 import VocabCardsActivity from './components/VocabCardsActivity';
 import OutLoudVideoPlayer from './components/OutLoudVideoPlayer';
+import SecurityWatermark from './components/SecurityWatermark';
 import { OutLoudHorizontalLogo, OutLoudIcon } from './components/OutLoudBrand';
 
 const formatAudioTime = (sec) => {
@@ -879,6 +880,7 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
           className="ola-sp-root fixed inset-0 z-[500] flex flex-col text-[#1e2246] font-montserrat overflow-y-auto custom-scrollbar"
         >
           <PlayerBackdrop />
+          <SecurityWatermark />
 
           {/* STICKY FLOATING-PILL TOP HEADER */}
           <header className="sticky top-0 w-full px-3.5 sm:px-6 lg:px-10 py-3 lg:py-3.5 z-50 shrink-0 border-b-2 lg:border-b border-[#1e2246]/10 lg:border-white/85 bg-[#fdfcf8]/95 lg:bg-white/60 lg:backdrop-blur-2xl">
@@ -996,6 +998,7 @@ const StudentPlayer = ({ activityType, student, onExit, onComplete }) => {
                             url={el.url}
                             title={`${activityType} • Unidad ${unitDisplay}`}
                             badge={levelCode}
+                            showWatermark={false}
                             onEnded={() => setVideoWatched(true)}
                           />
                         </div>

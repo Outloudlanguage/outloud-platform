@@ -13,7 +13,6 @@ import PlacementTest from './components/PlacementTest';
 import CataLanding from './Cata-Beta/CataLanding';
 import SplashScreen from './components/SplashScreen';
 import DomusApp from './DomusApp';
-import SecurityWatermark from './components/SecurityWatermark';
 
 // ==========================================
 // RBAC & LOCALIZATION WRAPPER COMPONENT
@@ -82,7 +81,6 @@ const ProtectedRoute = ({ children, allowedRoles, forcedLanguage, isStudentHub =
 // ==========================================
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
-  const [watermarkUser, setWatermarkUser] = useState(null);
   const [currentPage, setCurrentPage] = useState(() => {
     const hash = window.location.hash.replace('#', '');
     return hash || 'home';
@@ -210,8 +208,8 @@ export default function App() {
 
       if (!session?.user) {
         window.__OLA_IS_ADMIN__ = false;
+        window.__OLA_WATERMARK_USER__ = null;
         window.__OLA_WATERMARK_LINES__ = null;
-        setWatermarkUser(null);
         applyRestrictions();
         window.dispatchEvent(new Event('ola-security-change'));
         return;
@@ -239,10 +237,10 @@ export default function App() {
       if (isAdmin) {
         // Zero restrictions & zero watermark for Admin / General Manager
         removeRestrictions();
+        window.__OLA_WATERMARK_USER__ = null;
         window.__OLA_WATERMARK_LINES__ = null;
-        setWatermarkUser(null);
       } else {
-        // Full prohibitions + traceable screenshot marker for Teachers & Students
+        // Full prohibitions + proprietary-only forensic marker for Teachers & Students
         applyRestrictions();
         const fullName =
           `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() ||
@@ -250,12 +248,12 @@ export default function App() {
           session.user.email?.split('@')[0] ||
           'OutLoud User';
 
-        setWatermarkUser({
+        window.__OLA_WATERMARK_USER__ = {
           id: session.user.id,
           role: resolvedRole || 'USER',
           fullName,
           email: profile?.email || session.user.email || '',
-        });
+        };
       }
 
       window.dispatchEvent(new Event('ola-security-change'));
@@ -381,7 +379,6 @@ export default function App() {
   return (
     <>
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
-      {watermarkUser && <SecurityWatermark user={watermarkUser} />}
 
       {(currentPage === 'home' || currentPage === 'login') && (
         <LandingPage

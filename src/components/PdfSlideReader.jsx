@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import SecurityWatermark, {
+  buildWatermarkLines,
+  formatWatermarkTimestamp,
+  getDeviceSignature,
+} from './SecurityWatermark';
 
 const PDFJS_VERSION = '3.11.174';
 const PDFJS_CDN_PRIMARY = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.min.js`;
@@ -196,18 +201,22 @@ export default function PdfSlideReader({
 
     await page.render({ canvasContext: offCtx, viewport }).promise;
 
-    // Stamp traceable forensic watermark onto canvas pixels for non-admin users
-    const wmLines = !window.__OLA_IS_ADMIN__ ? window.__OLA_WATERMARK_LINES__ : null;
+    // Stamp ultra-faint traceable watermark onto slide pixels for non-admin users
+    const wmUser = !window.__OLA_IS_ADMIN__ ? window.__OLA_WATERMARK_USER__ : null;
+    const wmLines = wmUser
+      ? buildWatermarkLines(wmUser, formatWatermarkTimestamp(), getDeviceSignature())
+      : null;
+
     if (Array.isArray(wmLines) && wmLines.length > 0) {
       offCtx.save();
-      const baseFont = Math.max(11, Math.round(offscreen.width * 0.0145));
-      offCtx.font = `700 ${baseFont}px Montserrat, Arial, sans-serif`;
+      const baseFont = Math.max(9, Math.round(offscreen.width * 0.011));
+      offCtx.font = `600 ${baseFont}px Montserrat, Arial, sans-serif`;
       offCtx.textAlign = 'center';
       offCtx.textBaseline = 'middle';
-      offCtx.fillStyle = 'rgba(30, 34, 70, 0.11)';
+      offCtx.fillStyle = 'rgba(30, 34, 70, 0.038)';
 
-      const stepX = Math.max(260, Math.round(offscreen.width * 0.42));
-      const stepY = Math.max(170, Math.round(offscreen.height * 0.24));
+      const stepX = Math.max(320, Math.round(offscreen.width * 0.56));
+      const stepY = Math.max(220, Math.round(offscreen.height * 0.36));
 
       for (let y = -stepY; y < offscreen.height + stepY; y += stepY) {
         for (let x = -stepX; x < offscreen.width + stepX; x += stepX) {
@@ -435,15 +444,18 @@ export default function PdfSlideReader({
         }`}
       >
         {useFallbackIframe ? (
-          <iframe
-            src={
-              cleanUrl.includes('google.com')
-                ? cleanUrl.replace('/view', '/preview')
-                : `${cleanUrl}#page=${pageNum}&toolbar=0&navpanes=0`
-            }
-            title={title || 'PDF Viewer'}
-            className="w-full h-full rounded-2xl bg-white border-2 border-white shadow-md"
-          />
+          <div className="relative w-full h-full rounded-2xl overflow-hidden">
+            <iframe
+              src={
+                cleanUrl.includes('google.com')
+                  ? cleanUrl.replace('/view', '/preview')
+                  : `${cleanUrl}#page=${pageNum}&toolbar=0&navpanes=0`
+              }
+              title={title || 'PDF Viewer'}
+              className="w-full h-full rounded-2xl bg-white border-2 border-white shadow-md"
+            />
+            <SecurityWatermark scoped />
+          </div>
         ) : loadError ? (
           <div className="max-w-md w-full bg-white/90 backdrop-blur-xl border-2 border-white rounded-3xl p-6 text-center shadow-lg space-y-3">
             <span className="inline-block px-3 py-1 rounded-full bg-[#fff2f1] text-[#c93f34] border border-[#ee665b]/40 text-[10px] font-extrabold uppercase tracking-widest">
